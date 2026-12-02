@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import maplibregl from 'maplibre-gl';
 import { fr } from '@codegouvfr/react-dsfr';
 import { Accordion } from '@codegouvfr/react-dsfr/Accordion';
@@ -10,6 +17,10 @@ import { Button } from '@codegouvfr/react-dsfr/Button';
 import { Input } from '@codegouvfr/react-dsfr/Input';
 import { createModal } from '@codegouvfr/react-dsfr/Modal';
 import { RadioButtons } from '@codegouvfr/react-dsfr/RadioButtons';
+import {
+  SegmentedControl,
+  SegmentedControlProps,
+} from '@codegouvfr/react-dsfr/SegmentedControl';
 import { Select } from '@codegouvfr/react-dsfr/Select';
 import { Upload } from '@codegouvfr/react-dsfr/Upload';
 import { STYLES } from '@/components/map/layers/backgrounds';
@@ -22,7 +33,11 @@ import VerificationMap, {
   REPORT_COLORS,
   RNB_COLOR,
 } from '@/components/verification/VerificationMap';
-import BuildingInfo, { History } from '@/components/verification/BuildingInfo';
+import {
+  BuildingDetails,
+  BuildingSummary,
+  History,
+} from '@/components/verification/BuildingInfo';
 import BuildingSearch from '@/components/verification/BuildingSearch';
 import AddressesPane from '@/components/verification/AddressesPane';
 import ValidationPane from '@/components/verification/ValidationPane';
@@ -56,6 +71,70 @@ const VERDICT_SEVERITY = {
   debout: 'success',
   doute: 'warning',
 } as const;
+
+const border = fr.colors.decisions.border.default.grey.default;
+const mention = fr.colors.decisions.text.mention.grey.default;
+
+// Bloc de la colonne de gauche : fond légèrement grisé, ou cadre bleu pour
+// l'action principale (le verdict).
+function Block({
+  highlighted = false,
+  children,
+}: {
+  highlighted?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      style={{
+        padding: fr.spacing('3v'),
+        borderRadius: '0.25rem',
+        background: highlighted
+          ? fr.colors.decisions.background.default.grey.default
+          : fr.colors.decisions.background.alt.grey.default,
+        border: `1px solid ${
+          highlighted
+            ? fr.colors.decisions.border.plain.blueFrance.default
+            : border
+        }`,
+      }}
+    >
+      {children}
+    </section>
+  );
+}
+
+function Progress({ done, total }: { done: number; total: number }) {
+  const percent = total ? Math.round((100 * done) / total) : 0;
+  return (
+    <div className="fr-mt-2v">
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={done}
+        aria-label="Cas vérifiés"
+        style={{
+          height: '0.375rem',
+          borderRadius: '0.25rem',
+          background: border,
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            width: `${percent}%`,
+            height: '100%',
+            background: fr.colors.decisions.background.flat.blueFrance.default,
+          }}
+        />
+      </div>
+      <p className="fr-text--xs fr-mt-1v fr-mb-0" style={{ color: mention }}>
+        {done} / {total} cas vérifiés · {percent} %
+      </p>
+    </div>
+  );
+}
 
 function VerdictBadge({ verdict }: { verdict: string }) {
   if (!verdict) return null;
@@ -308,9 +387,9 @@ function VerdictEditor({
   useEffect(() => setText(verdicts.join(', ')), [verdicts]);
   const parsed = parseVerdictList(text);
   return (
-    <Accordion label="Verdicts proposés">
+    <>
       <Input
-        label="Valeurs séparées par des virgules"
+        label="Verdicts proposés"
         hintText={`Au plus ${MAX_VERDICTS}, touches 1 à ${MAX_VERDICTS}. Elles sont écrites telles quelles dans la colonne verdict.`}
         nativeInputProps={{
           value: text,
@@ -326,7 +405,7 @@ function VerdictEditor({
       >
         Appliquer
       </Button>
-    </Accordion>
+    </>
   );
 }
 
@@ -515,24 +594,55 @@ export default function VerificationWorkspace() {
     >
       <aside
         style={{
-          width: '26rem',
+          width: '25rem',
           flexShrink: 0,
           overflowY: 'auto',
-          padding: fr.spacing('3v'),
-          borderRight: `1px solid ${fr.colors.decisions.border.default.grey.default}`,
+          padding: fr.spacing('4v'),
+          display: 'flex',
+          flexDirection: 'column',
+          gap: fr.spacing('4v'),
+          borderRight: `1px solid ${border}`,
+          background: fr.colors.decisions.background.default.grey.default,
         }}
       >
-        <h1 className="fr-h5 fr-mb-2v">Vérification de bâtiments</h1>
-        <BuildingSearch onSelect={setOffListRnbId} />
+        <header>
+          <h1 className="fr-h5 fr-mb-2v">Vérification de bâtiments</h1>
+          <BuildingSearch onSelect={setOffListRnbId} />
+        </header>
 
-        {session && (
-          <>
-            <hr className="fr-mt-2v fr-pb-2v" />
-            <p className="fr-text--sm fr-mb-1v">
-              <strong>{session.fileName}</strong> · {doneCount} /{' '}
-              {session.table.rows.length} vérifiés
-            </p>
+        {session ? (
+          <Block>
             <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: fr.spacing('2v'),
+              }}
+            >
+              <p
+                className="fr-text--sm fr-text--bold fr-mb-0"
+                title={session.fileName}
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {session.fileName}
+              </p>
+              <Button
+                size="small"
+                priority="tertiary no outline"
+                iconId="fr-icon-download-line"
+                onClick={onExport}
+              >
+                Exporter
+              </Button>
+            </div>
+            <Progress done={doneCount} total={session.table.rows.length} />
+            <div
+              className="fr-mt-2v"
               style={{
                 display: 'flex',
                 gap: fr.spacing('2v'),
@@ -577,12 +687,32 @@ export default function VerificationWorkspace() {
                 onClick={() => goTo(isOffList ? current : current + 1)}
               />
             </div>
-          </>
+          </Block>
+        ) : (
+          <Block>
+            <Upload
+              label="Importer une liste de cas (CSV)"
+              hint="Une ligne par cas, avec au moins une colonne rnb_id."
+              nativeInputProps={{
+                accept: '.csv,text/csv',
+                onChange: (e) => onImport(e.target.files?.[0]),
+              }}
+            />
+          </Block>
         )}
 
+        {importError && (
+          <Alert severity="error" small description={importError} />
+        )}
+        {storageError && (
+          <Alert
+            severity="warning"
+            small
+            description="Sauvegarde dans le navigateur impossible : exportez avant de fermer la page."
+          />
+        )}
         {isOffList && (
           <Alert
-            className="fr-mt-2v"
             severity="info"
             small
             description={
@@ -598,53 +728,67 @@ export default function VerificationWorkspace() {
                   </button>
                 </>
               ) : (
-                'Consultation seule : importez un CSV pour saisir des verdicts.'
+                'Consultation seule : importez une liste pour saisir des verdicts.'
               )
             }
           />
         )}
 
-        {rnbId && (
-          <h2 className="fr-h6 fr-mt-3v fr-mb-1v">
-            {rnbId}{' '}
-            {!isOffList && result && <VerdictBadge verdict={result.verdict} />}
-          </h2>
-        )}
         {caseData.loading && (
-          <p className="fr-text--sm">Chargement du bâtiment…</p>
+          <p className="fr-text--sm fr-mb-0">Chargement du bâtiment…</p>
         )}
         {caseData.error && (
           <Alert severity="error" small description={caseData.error} />
         )}
         {caseData.building && (
-          <BuildingInfo
+          <BuildingSummary
             building={caseData.building}
             center={caseData.center}
-            reports={mapReports}
+            verdictBadge={
+              !isOffList && result ? (
+                <VerdictBadge verdict={result.verdict} />
+              ) : null
+            }
           />
         )}
 
         {session && result && !isOffList && (
-          <>
-            <RadioButtons
-              className="fr-mt-3v fr-mb-2v"
-              legend={`Verdict (touches 1 à ${verdicts.length})`}
-              orientation="horizontal"
-              small
-              options={verdicts.map((v, i) => ({
-                label: `${v} (${i + 1})`,
-                nativeInputProps: {
-                  checked: result.verdict === v,
-                  onChange: () => updateResult({ verdict: v }),
-                },
-              }))}
-            />
+          <Block highlighted>
+            {verdicts.length <= 5 ? (
+              <SegmentedControl
+                legend="Verdict"
+                small
+                segments={
+                  verdicts.map((v, i) => ({
+                    label: `${v} (${i + 1})`,
+                    nativeInputProps: {
+                      checked: result.verdict === v,
+                      onChange: () => updateResult({ verdict: v }),
+                    },
+                  })) as unknown as SegmentedControlProps['segments']
+                }
+              />
+            ) : (
+              <RadioButtons
+                legend="Verdict"
+                orientation="horizontal"
+                small
+                options={verdicts.map((v, i) => ({
+                  label: `${v} (${i + 1})`,
+                  nativeInputProps: {
+                    checked: result.verdict === v,
+                    onChange: () => updateResult({ verdict: v }),
+                  },
+                }))}
+              />
+            )}
             <Input
-              label="Commentaire (touche c)"
+              className="fr-mt-3v fr-mb-2v"
+              label="Commentaire"
               textArea
               nativeTextAreaProps={{
                 ref: commentRef,
-                rows: 3,
+                rows: 2,
                 value: result.commentaire,
                 onChange: (e) => updateResult({ commentaire: e.target.value }),
                 onKeyDown: (e) => {
@@ -652,10 +796,16 @@ export default function VerificationWorkspace() {
                 },
               }}
             />
-            <div style={{ display: 'flex', gap: fr.spacing('2v') }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: fr.spacing('2v'),
+              }}
+            >
               <Button
                 size="small"
-                priority="tertiary"
+                priority="tertiary no outline"
                 disabled={!result.verdict && !result.commentaire}
                 onClick={() => updateResult({ verdict: '', commentaire: '' })}
               >
@@ -663,75 +813,75 @@ export default function VerificationWorkspace() {
               </Button>
               <Button
                 size="small"
+                iconId="fr-icon-arrow-right-line"
+                iconPosition="right"
                 disabled={current === session.table.rows.length - 1}
                 onClick={() => goTo(current + 1)}
               >
-                Suivant
+                Cas suivant
               </Button>
             </div>
-
-            <h3 className="fr-text--sm fr-text--bold fr-mt-4v fr-mb-1v">
-              Données de la ligne
-            </h3>
-            <dl className="fr-text--xs fr-mb-2v">
-              {session.table.header.map((name, i) => (
-                <div
-                  key={name + i}
-                  style={{ display: 'flex', gap: fr.spacing('2v') }}
-                >
-                  <dt style={{ fontWeight: 700 }}>{name}</dt>
-                  <dd style={{ margin: 0, wordBreak: 'break-all' }}>
-                    {session.table.rows[current][i]}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </>
-        )}
-
-        <hr className="fr-mt-2v fr-pb-2v" />
-        <Upload
-          label={session ? 'Importer un autre CSV' : 'Importer un CSV'}
-          hint="Une ligne par cas, avec une colonne rnb_id. Les verdicts déjà saisis pour ce fichier sont repris."
-          nativeInputProps={{
-            accept: '.csv,text/csv',
-            onChange: (e) => onImport(e.target.files?.[0]),
-          }}
-        />
-        {importError && (
-          <Alert
-            className="fr-mt-2v"
-            severity="error"
-            small
-            description={importError}
-          />
-        )}
-        {storageError && (
-          <Alert
-            className="fr-mt-2v"
-            severity="warning"
-            small
-            description="Sauvegarde dans le navigateur impossible : exportez avant de fermer la page."
-          />
-        )}
-        {session && (
-          <>
-            <div className="fr-accordions-group fr-mt-2v">
-              <VerdictEditor
-                verdicts={verdicts}
-                onChange={(list) =>
-                  setSession((s) => (s ? { ...s, verdicts: list } : s))
-                }
-              />
-            </div>
-            <Button
-              className="fr-mt-2v"
-              iconId="fr-icon-download-line"
-              onClick={onExport}
+            <p
+              className="fr-text--xs fr-mt-2v fr-mb-0"
+              style={{ color: mention }}
             >
-              Exporter le CSV
-            </Button>
-          </>
+              Raccourcis : 1 à {verdicts.length} verdict · c commentaire · ← →
+              cas · m contours
+            </p>
+          </Block>
+        )}
+
+        {(caseData.building || session) && (
+          <div className="fr-accordions-group">
+            {session && result && !isOffList && (
+              <Accordion label="Données de la ligne">
+                <dl
+                  className="fr-text--sm fr-mb-0"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(7rem, max-content) 1fr',
+                    gap: `${fr.spacing('1v')} ${fr.spacing('3v')}`,
+                    margin: 0,
+                  }}
+                >
+                  {session.table.header.map((name, i) => (
+                    <Fragment key={name + i}>
+                      <dt style={{ color: mention }}>{name}</dt>
+                      <dd style={{ margin: 0, wordBreak: 'break-all' }}>
+                        {session.table.rows[current][i] || '—'}
+                      </dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              </Accordion>
+            )}
+            {caseData.building && (
+              <BuildingDetails
+                rnbId={caseData.building.rnb_id}
+                center={caseData.center}
+                reports={mapReports}
+              />
+            )}
+            {session && (
+              <Accordion label="Fichier et réglages">
+                <Upload
+                  className="fr-mb-4v"
+                  label="Importer une autre liste (CSV)"
+                  hint="Les verdicts déjà saisis pour un fichier du même nom sont repris."
+                  nativeInputProps={{
+                    accept: '.csv,text/csv',
+                    onChange: (e) => onImport(e.target.files?.[0]),
+                  }}
+                />
+                <VerdictEditor
+                  verdicts={verdicts}
+                  onChange={(list) =>
+                    setSession((s) => (s ? { ...s, verdicts: list } : s))
+                  }
+                />
+              </Accordion>
+            )}
+          </div>
         )}
       </aside>
 

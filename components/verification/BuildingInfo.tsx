@@ -5,7 +5,8 @@ import { fr } from '@codegouvfr/react-dsfr';
 import { Accordion } from '@codegouvfr/react-dsfr/Accordion';
 import { Badge } from '@codegouvfr/react-dsfr/Badge';
 import { Button } from '@codegouvfr/react-dsfr/Button';
-import BuildingValidations from '@/components/BuildingValidations';
+import { Tag } from '@codegouvfr/react-dsfr/Tag';
+import { BuildingStatusMap } from '@/stores/contribution/contribution-types';
 import ReportStatus from '@/components/map/report/ReportStatus';
 import { ApiBuilding } from '@/components/verification/useCaseGeometries';
 import { distanceMeters } from '@/components/verification/useBuildingAddresses';
@@ -41,7 +42,7 @@ function ShareButton({ rnbId }: { rnbId: string }) {
   return (
     <Button
       size="small"
-      priority="secondary"
+      priority="tertiary"
       iconId={copied ? 'fr-icon-check-line' : 'fr-icon-links-line'}
       onClick={async () => {
         try {
@@ -119,17 +120,30 @@ function ExternalLinks({
     );
   }
   return (
-    <ul className="fr-links-group fr-mb-0">
+    <ul
+      aria-label="Ouvrir dans"
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: fr.spacing('1v'),
+        listStyle: 'none',
+        padding: 0,
+        margin: 0,
+      }}
+    >
       {links.map(([label, href]) => (
         <li key={label}>
-          <a
-            className="fr-link fr-link--sm"
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
+          <Tag
+            small
+            linkProps={{
+              href,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              title: `${label} (nouvel onglet)`,
+            }}
           >
             {label}
-          </a>
+          </Tag>
         </li>
       ))}
     </ul>
@@ -308,71 +322,113 @@ function Reports({ rnbId, reports }: { rnbId: string; reports: MapReport[] }) {
 
 // Informations sur le bâtiment affiché : statut, adresses, validation,
 // signalements proches, historique, liens et lien de partage.
-export default function BuildingInfo({
+const STATUS_SEVERITY: Record<string, 'error' | 'warning' | undefined> = {
+  demolished: 'error',
+  notUsable: 'warning',
+};
+
+// Identité du bâtiment affiché : statut, validation, adresses, liens et
+// boutons de copie.
+export function BuildingSummary({
   building,
   center,
-  reports,
+  verdictBadge,
 }: {
   building: ApiBuilding;
   center: [number, number] | null;
-  reports: MapReport[];
+  verdictBadge?: React.ReactNode;
 }) {
   const rnbId = building.rnb_id;
+  const validators = building.validated_by
+    .map((u) => u.organization_short_name || u.username)
+    .join(', ');
+  const addresses = building.addresses.map((a) =>
+    [a.street_number, a.street_rep, a.street, a.city_zipcode, a.city_name]
+      .filter(Boolean)
+      .join(' '),
+  );
+
+  return (
+    <div>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: fr.spacing('2v'),
+        }}
+      >
+        <h2 className="fr-h5 fr-mb-0">{rnbId}</h2>
+        {verdictBadge}
+      </div>
+      <div
+        className="fr-mt-1v fr-mb-2v"
+        style={{ display: 'flex', flexWrap: 'wrap', gap: fr.spacing('1v') }}
+      >
+        <Badge small noIcon severity={STATUS_SEVERITY[building.status]}>
+          {BuildingStatusMap[
+            building.status as keyof typeof BuildingStatusMap
+          ] ?? building.status}
+        </Badge>
+        {!building.is_active && (
+          <Badge small noIcon severity="error">
+            Inactif
+          </Badge>
+        )}
+        {validators ? (
+          <Badge small severity="success">
+            Validé par {validators}
+          </Badge>
+        ) : (
+          <Badge small noIcon>
+            Non validé
+          </Badge>
+        )}
+      </div>
+      <p className="fr-text--sm fr-mb-2v">
+        <span
+          className="fr-icon-map-pin-2-line fr-icon--sm fr-mr-1v"
+          aria-hidden
+          style={{ color: decisions.text.mention.grey.default }}
+        />
+        {addresses.length ? addresses.join(' ; ') : <em>Aucune adresse</em>}
+      </p>
+      <div
+        className="fr-mb-2v"
+        style={{ display: 'flex', flexWrap: 'wrap', gap: fr.spacing('2v') }}
+      >
+        <ShareButton rnbId={rnbId} />
+        {center && <CopyCoordinatesButton center={center} />}
+      </div>
+      <ExternalLinks rnbId={rnbId} center={center} />
+    </div>
+  );
+}
+
+// Sections repliables sur le bâtiment : signalements proches et historique.
+// À placer dans un `fr-accordions-group`.
+export function BuildingDetails({
+  rnbId,
+  center,
+  reports,
+}: {
+  rnbId: string;
+  center: [number, number] | null;
+  reports: MapReport[];
+}) {
   const nearby = center
     ? reports.filter(
         (r) => distanceMeters(center, [r.lon, r.lat]) <= REPORTS_RADIUS_M,
       )
     : [];
-
   return (
-    <div className="fr-mb-2v">
-      <p className="fr-text--sm fr-mb-1v">
-        Statut RNB : {building.status}
-        {building.is_active ? '' : ' (inactif)'}
-        {building.addresses.length > 0 &&
-          ` · ${building.addresses
-            .map((a) =>
-              [a.street_number, a.street, a.city_name]
-                .filter(Boolean)
-                .join(' '),
-            )
-            .join(' ; ')}`}
-      </p>
-      {building.validated_by.length > 0 ? (
-        <BuildingValidations building={building} allowEdit={false} />
-      ) : (
-        <p className="fr-text--sm fr-mb-1v">Bâtiment non validé.</p>
-      )}
-      <div
-        style={{
-          display: 'flex',
-          gap: fr.spacing('2v'),
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-        }}
-      >
-        <ExternalLinks rnbId={rnbId} center={center} />
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-end',
-            gap: fr.spacing('1v'),
-          }}
-        >
-          <ShareButton rnbId={rnbId} />
-          {center && <CopyCoordinatesButton center={center} />}
-        </div>
-      </div>
-      <div className="fr-accordions-group fr-mt-2v">
-        <Accordion label={`Signalements proches (${nearby.length})`}>
-          <Reports rnbId={rnbId} reports={nearby} />
-        </Accordion>
-        <Accordion label="Historique">
-          <History rnbId={rnbId} />
-        </Accordion>
-      </div>
-    </div>
+    <>
+      <Accordion label={`Signalements proches (${nearby.length})`}>
+        <Reports rnbId={rnbId} reports={nearby} />
+      </Accordion>
+      <Accordion label="Historique">
+        <History rnbId={rnbId} />
+      </Accordion>
+    </>
   );
 }
