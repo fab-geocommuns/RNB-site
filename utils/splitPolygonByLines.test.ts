@@ -263,4 +263,188 @@ describe('splitPolygonByLines', () => {
       expect(relDiff(extendedAreas[1], exactAreas[1])).toBeLessThan(1e-6);
     });
   });
+
+  // Un trait qui se termine par un point en double (ou par deux points
+  // fusionnés par l'arrondi à 1e-7°) faisait lever à `polygonize` :
+  // « Each LinearRing of a Polygon must have 4 or more Positions. », ce qui
+  // plantait toute la page de découpe.
+  describe('points du trait en double', () => {
+    const building: Polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-0.567081, 44.8324741],
+          [-0.566101, 44.8324677],
+          [-0.5661246, 44.8318941],
+          [-0.5670633, 44.8318685],
+          [-0.567081, 44.8324741],
+        ],
+      ],
+    };
+
+    const cut = (coordinates: number[][]): LineString => ({
+      type: 'LineString',
+      coordinates,
+    });
+
+    it('découpe quand le dernier point du trait est en double', () => {
+      const result = splitPolygonByLines(building, [
+        cut([
+          [-0.5668, 44.8326],
+          [-0.5668, 44.8317],
+          [-0.5668, 44.8317],
+        ]),
+      ]);
+
+      expect(result).not.toBeNull();
+      expect(result).toHaveLength(2);
+      const sumArea = result!.reduce((acc, p) => acc + area(p), 0);
+      expect(sumArea).toBeCloseTo(area(building), 5);
+    });
+
+    it("découpe quand les deux derniers points sont fusionnés par l'arrondi", () => {
+      const result = splitPolygonByLines(building, [
+        cut([
+          [-0.5668, 44.8326],
+          [-0.5668, 44.8317],
+          [-0.56680002, 44.83170003],
+        ]),
+      ]);
+
+      expect(result).not.toBeNull();
+      expect(result).toHaveLength(2);
+      const sumArea = result!.reduce((acc, p) => acc + area(p), 0);
+      expect(sumArea).toBeCloseTo(area(building), 5);
+    });
+
+    it('découpe quand un point au milieu du trait est en double', () => {
+      const result = splitPolygonByLines(building, [
+        cut([
+          [-0.5668, 44.8326],
+          [-0.5668, 44.8321],
+          [-0.5668, 44.8321],
+          [-0.5668, 44.8317],
+        ]),
+      ]);
+
+      expect(result).not.toBeNull();
+      expect(result).toHaveLength(2);
+    });
+
+    it("renvoie null pour un trait réduit à un seul point après l'arrondi", () => {
+      const result = splitPolygonByLines(building, [
+        cut([
+          [-0.5668, 44.8321],
+          [-0.56680001, 44.83210001],
+        ]),
+      ]);
+
+      expect(result).toBeNull();
+    });
+  });
+
+  // Un trait qui repasse sur un côté du bâtiment (aimanté d'un sommet à
+  // l'autre) mettait le même côté deux fois dans le graphe : `polygonize`
+  // levait une erreur ou bouclait jusqu'à épuiser la mémoire.
+  describe('trait qui longe un côté du bâtiment', () => {
+    const square: Polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+          [0, 10],
+          [0, 0],
+        ],
+      ],
+    };
+
+    it('découpe sans boucler quand le trait longe un côté puis traverse', () => {
+      const ring = [
+        [-0.567081, 44.8324741],
+        [-0.566101, 44.8324677],
+        [-0.5661246, 44.8318941],
+        [-0.5670633, 44.8318685],
+        [-0.567081, 44.8324741],
+      ];
+      const building: Polygon = { type: 'Polygon', coordinates: [ring] };
+      // sommet 1 -> sommet 0 (le long du côté) -> sommet 2 -> extérieur
+      const result = splitPolygonByLines(building, [
+        {
+          type: 'LineString',
+          coordinates: [ring[1], ring[0], ring[2], [-0.5672, 44.833]],
+        },
+      ]);
+
+      expect(result).not.toBeNull();
+      const sumArea = result!.reduce((acc, p) => acc + area(p), 0);
+      expect(sumArea).toBeCloseTo(area(building), 5);
+    });
+
+    it('découpe en trois quand le trait longe un côté, coupe la diagonale puis ressort', () => {
+      const result = splitPolygonByLines(square, [
+        {
+          type: 'LineString',
+          coordinates: [
+            [10, 0],
+            [0, 0],
+            [10, 10],
+            [-2, 5],
+          ],
+        },
+      ]);
+
+      expect(result).toHaveLength(3);
+      const sumArea = result!.reduce((acc, p) => acc + area(p), 0);
+      expect(sumArea).toBeCloseTo(area(square), 5);
+    });
+
+    it('renvoie null sans lever pour un trait qui ne fait que suivre le contour', () => {
+      const result = splitPolygonByLines(square, [
+        {
+          type: 'LineString',
+          coordinates: [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+            [12, 12],
+          ],
+        },
+      ]);
+
+      expect(result).toBeNull();
+    });
+  });
+
+  it('refuse un trait emmêlé dont les morceaux se chevaucheraient', () => {
+    const building: Polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-0.567081, 44.8324741],
+          [-0.566101, 44.8324677],
+          [-0.5661246, 44.8318941],
+          [-0.5670633, 44.8318685],
+          [-0.567081, 44.8324741],
+        ],
+      ],
+    };
+    // Trait qui se recroise : `polygonize` renvoie des anneaux imbriqués dont
+    // la somme des aires dépasse celle du bâtiment.
+    const result = splitPolygonByLines(building, [
+      {
+        type: 'LineString',
+        coordinates: [
+          [-0.5668587838997408, 44.8320593056558],
+          [-0.5662054407146785, 44.831809321199316],
+          [-0.5667701860857524, 44.83244939314231],
+          [-0.5663695508758396, 44.83208660522149],
+          [-0.5667582891966488, 44.832277019024396],
+        ],
+      },
+    ]);
+
+    expect(result).toBeNull();
+  });
 });
