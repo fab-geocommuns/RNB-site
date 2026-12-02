@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { isTextEntry } from '@/utils/verification/shortcuts';
 
+// Faux élément : `closest` ne le renvoie que si sa balise est dans le sélecteur.
 function el(tagName: string, type = '') {
-  const node = { tagName, type, closest: () => node };
+  const node = {
+    tagName,
+    type,
+    closest: (selector: string) =>
+      selector.split(',').some((s) => s.trim() === tagName.toLowerCase())
+        ? node
+        : null,
+  };
   return node as unknown as EventTarget;
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { RefObject, useEffect, useRef, useState } from 'react';
 import { fr } from '@codegouvfr/react-dsfr';
 import { Accordion } from '@codegouvfr/react-dsfr/Accordion';
 import { Badge } from '@codegouvfr/react-dsfr/Badge';
@@ -410,11 +410,37 @@ export function BuildingSummary({
 }
 
 // La section des signalements reste ouverte ou fermée d'un cas à l'autre.
+// Section Signalements ouverte ou non, gardée d'un cas à l'autre.
 let reportsOpen = false;
+
+// Suit l'ouverture réelle de la section qui contient `ref`. Dans un
+// `fr-accordions-group`, le JS du DSFR referme une section quand on en ouvre
+// une autre sans passer par React : on lit donc la classe que le DSFR pose.
+function useSectionOpen(ref: RefObject<HTMLElement | null>) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const collapse = ref.current?.closest('.fr-collapse');
+    if (!collapse) return;
+    const read = () => {
+      const value = collapse.classList.contains('fr-collapse--expanded');
+      reportsOpen = value;
+      setOpen(value);
+    };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(collapse, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    return () => observer.disconnect();
+  }, [ref]);
+  return open;
+}
 
 // Sections repliables sur le bâtiment : signalements proches et historique.
 // À placer dans un `fr-accordions-group`. `reports` vaut `null` tant que la
-// carte plan n'a pas lu les signalements du cas.
+// carte plan n'a pas lu les signalements du cas. Le détail des signalements
+// n'est demandé que section ouverte.
 export function BuildingDetails({
   rnbId,
   center,
@@ -424,23 +450,23 @@ export function BuildingDetails({
   center: [number, number] | null;
   reports: MapReport[] | null;
 }) {
-  const [expanded, setExpanded] = useState(reportsOpen);
+  const [defaultOpen] = useState(reportsOpen);
+  const reportsRef = useRef<HTMLDivElement>(null);
+  const open = useSectionOpen(reportsRef);
   const nearby = center ? nearbyReports(reports, center) : [];
   return (
     <>
       <Accordion
         label={`Signalements proches (${nearby ? nearby.length : '…'})`}
-        expanded={expanded}
-        onExpandedChange={(next) => {
-          reportsOpen = next;
-          setExpanded(next);
-        }}
+        defaultExpanded={defaultOpen}
       >
-        {!nearby ? (
-          <p className="fr-text--sm fr-mb-0">Lecture de la carte…</p>
-        ) : (
-          expanded && <Reports rnbId={rnbId} reports={nearby} />
-        )}
+        <div ref={reportsRef}>
+          {!nearby ? (
+            <p className="fr-text--sm fr-mb-0">Lecture de la carte…</p>
+          ) : (
+            open && <Reports rnbId={rnbId} reports={nearby} />
+          )}
+        </div>
       </Accordion>
       <Accordion label="Historique">
         <History rnbId={rnbId} />

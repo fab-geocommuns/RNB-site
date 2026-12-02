@@ -147,3 +147,30 @@ describe('verdicts venus du fichier', () => {
     expect(session.verdicts).toHaveLength(9);
   });
 });
+
+describe('réimport avec un rnb_id en double', () => {
+  it('compte le verdict d’une ligne en double qui disparaît', () => {
+    const saved = createSession('f.csv', 'rnb_id\nAAA\nAAA\nBBB\n', null);
+    saved.results[0] = { verdict: 'demoli', commentaire: '' };
+    saved.results[1] = { verdict: 'debout', commentaire: 'x' };
+    const next = createSession('f.csv', 'rnb_id\nAAA\nBBB\n', saved);
+    expect(lostResults(saved, next)).toBe(1);
+  });
+
+  it('reprend chaque verdict sur son candidat BD Topo', () => {
+    const saved = createSession(
+      'f.csv',
+      'rnb_id,cleabs_bdtopo\nAAA,C1\nAAA,C2\n',
+      null,
+    );
+    saved.results[0] = { verdict: 'demoli', commentaire: 'c1' };
+    saved.results[1] = { verdict: 'debout', commentaire: 'c2' };
+    const next = createSession(
+      'f.csv',
+      'rnb_id,cleabs_bdtopo\nAAA,C2\n',
+      saved,
+    );
+    expect(next.results).toEqual([{ verdict: 'debout', commentaire: 'c2' }]);
+    expect(lostResults(saved, next)).toBe(1);
+  });
+});

@@ -568,7 +568,7 @@ export default function VerificationWorkspace() {
       if (
         lost > 0 &&
         !window.confirm(
-          `Une liste « ${file.name} » déjà en cours a ${lost} verdict(s) sur des bâtiments absents de ce fichier. Ils seront perdus (exportez-la d'abord pour les garder). Continuer ?`,
+          `Une liste « ${file.name} » déjà en cours a ${lost} verdict(s) qu'aucune ligne de ce fichier ne reprend. Ils seront perdus (exportez-la d'abord pour les garder). Continuer ?`,
         )
       ) {
         return;
@@ -714,7 +714,11 @@ export default function VerificationWorkspace() {
               hint="Une ligne par cas, avec au moins une colonne rnb_id."
               nativeInputProps={{
                 accept: '.csv,text/csv',
-                onChange: (e) => onImport(e.target.files?.[0]),
+                onChange: (e) => {
+                  onImport(e.target.files?.[0]);
+                  // Permet de rechoisir le même fichier (après « Annuler »).
+                  e.target.value = '';
+                },
               }}
             />
           </Block>
@@ -889,7 +893,11 @@ export default function VerificationWorkspace() {
                   hint="Les verdicts déjà saisis pour un fichier du même nom sont repris."
                   nativeInputProps={{
                     accept: '.csv,text/csv',
-                    onChange: (e) => onImport(e.target.files?.[0]),
+                    onChange: (e) => {
+                      onImport(e.target.files?.[0]);
+                      // Permet de rechoisir le même fichier (après « Annuler »).
+                      e.target.value = '';
+                    },
                   }}
                 />
                 <VerdictEditor

@@ -29,6 +29,7 @@ export type VerificationSession = {
 };
 
 const RNB_ID = 'rnb_id';
+const CLEABS = 'cleabs_bdtopo';
 const VERDICT = 'verdict';
 const COMMENT = 'commentaire';
 
@@ -47,10 +48,17 @@ export function rnbIdOf(session: VerificationSession, row: number): string {
   );
 }
 
+// Un cas = un rnb_id, et son candidat BD Topo quand le fichier en donne un.
+function caseKey(session: VerificationSession, row: number): string {
+  const idx = columnIndex(session.table, CLEABS);
+  const cleabs = idx === -1 ? '' : (session.table.rows[row]?.[idx] ?? '');
+  return `${rnbIdOf(session, row)}|${cleabs.trim()}`;
+}
+
 function sameCases(a: VerificationSession, b: VerificationSession): boolean {
   return (
     a.table.rows.length === b.table.rows.length &&
-    a.table.rows.every((_, i) => rnbIdOf(a, i) === rnbIdOf(b, i))
+    a.table.rows.every((_, i) => caseKey(a, i) === caseKey(b, i))
   );
 }
 
@@ -58,16 +66,26 @@ function hasResult(result: CaseResult | undefined): result is CaseResult {
   return Boolean(result && (result.verdict || result.commentaire));
 }
 
-// Verdicts saisis dans `saved` pour des bâtiments absents de `next` : ils
+// Verdicts saisis dans `saved`, rangés par cas, dans l'ordre du fichier.
+function savedByCase(saved: VerificationSession): Map<string, CaseResult[]> {
+  const byCase = new Map<string, CaseResult[]>();
+  saved.results.forEach((result, i) => {
+    if (!hasResult(result)) return;
+    const key = caseKey(saved, i);
+    byCase.set(key, [...(byCase.get(key) ?? []), result]);
+  });
+  return byCase;
+}
+
+// Verdicts saisis dans `saved` qu'aucune ligne de `next` ne reprend : ils
 // seraient perdus en remplaçant la sauvegarde par `next`.
 export function lostResults(
   saved: VerificationSession,
   next: VerificationSession,
 ): number {
-  const kept = new Set(next.table.rows.map((_, i) => rnbIdOf(next, i)));
-  return saved.results.filter(
-    (result, i) => hasResult(result) && !kept.has(rnbIdOf(saved, i)),
-  ).length;
+  const byCase = savedByCase(saved);
+  next.table.rows.forEach((_, i) => byCase.get(caseKey(next, i))?.shift());
+  return Array.from(byCase.values()).reduce((n, list) => n + list.length, 0);
 }
 
 // Crée la session depuis le texte du CSV. Si une session sauvegardée porte le
@@ -106,15 +124,10 @@ export function createSession(
     session.current = saved.current;
   } else if (saved && saved.fileName === fileName) {
     // Même nom, autres cas (lignes ajoutées, retirées ou déplacées) : les
-    // verdicts saisis suivent leur bâtiment.
-    const byRnbId = new Map<string, CaseResult[]>();
-    saved.results.forEach((result, i) => {
-      if (!hasResult(result)) return;
-      const id = rnbIdOf(saved, i);
-      byRnbId.set(id, [...(byRnbId.get(id) ?? []), result]);
-    });
+    // verdicts saisis suivent leur cas.
+    const byCase = savedByCase(saved);
     session.results = fromFile.map(
-      (result, i) => byRnbId.get(rnbIdOf(session, i))?.shift() ?? result,
+      (result, i) => byCase.get(caseKey(session, i))?.shift() ?? result,
     );
   }
   // Un verdict déjà présent dans le fichier reste proposé.
