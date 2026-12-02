@@ -4,7 +4,9 @@ import {
   createSession,
   exportFileName,
   exportSession,
+  lostResults,
   parseVerdictList,
+  rnbIdOf,
 } from '@/utils/verification/session';
 
 describe('parseCsv / toCsv', () => {
@@ -106,5 +108,42 @@ describe('verdicts', () => {
       'doute',
     ]);
     expect(parseVerdictList('a,b,c,d,e,f,g,h,i,j')).toHaveLength(9);
+  });
+});
+
+describe('identifiants RNB du fichier', () => {
+  it('normalise la casse, les tirets et les espaces', () => {
+    const session = createSession('f.csv', 'rnb_id\nndtb-6fjz-8g13\n', null);
+    expect(rnbIdOf(session, 0)).toBe('NDTB6FJZ8G13');
+  });
+});
+
+describe('réimport d’un fichier du même nom', () => {
+  it('reprend les verdicts par rnb_id quand les cas diffèrent', () => {
+    const saved = createSession('f.csv', 'rnb_id\nAAA\nBBB\n', null);
+    saved.results = [
+      { verdict: 'demoli', commentaire: '' },
+      { verdict: 'debout', commentaire: 'vu' },
+    ];
+    const session = createSession('f.csv', 'rnb_id\nBBB\nCCC\n', saved);
+    expect(session.results).toEqual([
+      { verdict: 'debout', commentaire: 'vu' },
+      { verdict: '', commentaire: '' },
+    ]);
+    expect(lostResults(saved, session)).toBe(1);
+  });
+
+  it('ne compte aucune perte pour le même fichier', () => {
+    const saved = createSession('f.csv', CSV, null);
+    saved.results[0] = { verdict: 'demoli', commentaire: '' };
+    expect(lostResults(saved, createSession('f.csv', CSV, saved))).toBe(0);
+  });
+});
+
+describe('verdicts venus du fichier', () => {
+  it('ne propose pas plus de 9 verdicts', () => {
+    const rows = Array.from({ length: 8 }, (_, i) => `A${i},v${i}`).join('\n');
+    const session = createSession('f.csv', `rnb_id,verdict\n${rows}\n`, null);
+    expect(session.verdicts).toHaveLength(9);
   });
 });

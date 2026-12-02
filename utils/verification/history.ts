@@ -81,15 +81,26 @@ export function describeHistory(items: ApiHistoryItem[]): HistoryEntry[] {
       tone = 'creation';
       lines.push(`Statut : ${statusLabel(item.status)}`);
     } else if (event.type === 'merge') {
+      // Le parent disparaît dans l'enfant ; l'enfant naît des parents.
       title = 'Fusion';
+      const child = event.details?.merge_child;
       const parents = event.details?.merge_parents;
-      if (parents?.length) lines.push(`De ${parents.join(', ')}`);
+      if (event.details?.merge_role === 'parent') {
+        tone = 'removal';
+        if (child) lines.push(`Fusionné dans ${child}`);
+      } else if (parents?.length) {
+        lines.push(`De ${parents.join(', ')}`);
+      }
     } else if (event.type === 'split') {
       title = 'Scission';
       const children = event.details?.split_children;
       const parent = event.details?.split_parent;
-      if (children?.length) lines.push(`En ${children.join(', ')}`);
-      else if (parent) lines.push(`Issu de ${parent}`);
+      if (event.details?.split_role === 'child') {
+        if (parent) lines.push(`Issu de ${parent}`);
+      } else {
+        tone = 'removal';
+        if (children?.length) lines.push(`En ${children.join(', ')}`);
+      }
     } else if (
       event.type === 'deactivation' ||
       (older?.is_active && !item.is_active)

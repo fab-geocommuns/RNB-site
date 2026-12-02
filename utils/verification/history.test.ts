@@ -162,3 +162,83 @@ describe('findValidationEvent', () => {
     expect(findValidationEvent([item({ event: {} })])).toBeNull();
   });
 });
+
+describe('fusion et scission selon le rôle du bâtiment', () => {
+  const merge = (role: string) =>
+    item({
+      is_active: role !== 'parent',
+      event: {
+        type: 'merge',
+        details: {
+          updated_fields: ['is_active'],
+          merge_role: role,
+          merge_child: 'ENFANT',
+          merge_parents: ['P1', 'P2'],
+        },
+      },
+    });
+  const split = (role: string) =>
+    item({
+      is_active: role !== 'parent',
+      event: {
+        type: 'split',
+        details: {
+          updated_fields: ['is_active'],
+          split_role: role,
+          split_parent: 'PARENT',
+          split_children: ['E1', 'E2'],
+        },
+      },
+    });
+
+  it('parent de fusion : nomme le bâtiment qui le remplace', () => {
+    const [entry] = describeHistory([merge('parent')]);
+    expect(entry.lines).toContain('Fusionné dans ENFANT');
+    expect(entry.tone).toBe('removal');
+  });
+
+  it('enfant de fusion : nomme ses parents', () => {
+    expect(describeHistory([merge('child')])[0].lines).toContain('De P1, P2');
+  });
+
+  it('parent de scission : nomme ses enfants', () => {
+    const [entry] = describeHistory([split('parent')]);
+    expect(entry.lines).toContain('En E1, E2');
+    expect(entry.tone).toBe('removal');
+  });
+
+  it('enfant de scission : nomme son parent', () => {
+    expect(describeHistory([split('child')])[0].lines).toContain(
+      'Issu de PARENT',
+    );
+  });
+});
+
+describe('validation : cas limites', () => {
+  const v = (id: string) => ({
+    id,
+    username: id,
+    organization_name: '',
+    organization_short_name: null,
+  });
+
+  it('renvoie null si la validation a été retirée depuis', () => {
+    expect(
+      findValidationEvent([
+        item({ event: { id: 'retrait' } }),
+        item({ validated_by: [v('1')], event: { id: 'validation' } }),
+      ]),
+    ).toBeNull();
+  });
+
+  it("n'appelle pas « retirée » un validateur remplacé par un autre", () => {
+    const [entry] = describeHistory([
+      item({
+        validated_by: [v('2')],
+        event: { details: { updated_fields: ['validated_by'] } },
+      }),
+      item({ validated_by: [v('1')], event: {} }),
+    ]);
+    expect(entry.title).toBe('Validation');
+  });
+});

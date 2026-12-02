@@ -12,13 +12,17 @@ export const NEARBY_ADDRESSES_RADIUS_M = 50;
 export type LinkedAddress = {
   id: string;
   label: string;
-  // Détail BAN (null tant qu'il charge, ou si l'adresse n'existe plus).
+  // Détail BAN (null tant qu'il charge, si l'adresse n'existe plus ou si la
+  // BAN n'a pas répondu).
   certified: boolean | null;
   sources: string[];
   updatedAt: string | null;
   position: [number, number] | null;
   distance: number | null;
+  // La BAN répond 404 : l'adresse n'y est plus.
   missing: boolean;
+  // La BAN n'a pas répondu (erreur, réseau) : on ne sait pas.
+  unavailable: boolean;
 };
 
 export type NearbyAddress = {
@@ -32,6 +36,8 @@ export type BuildingAddresses = {
   loading: boolean;
   linked: LinkedAddress[];
   nearby: NearbyAddress[];
+  // La recherche des adresses proches a échoué : la liste n'est pas « vide ».
+  nearbyError: boolean;
 };
 
 type BanLookup = {
@@ -56,12 +62,26 @@ export function distanceMeters(
   return Math.hypot(dx, dy);
 }
 
-async function lookup(id: string, signal: AbortSignal) {
-  const response = await fetch(BAN_LOOKUP + encodeURIComponent(id), {
-    signal,
-  });
-  if (!response.ok) return null;
-  return (await response.json()) as BanLookup;
+export type LookupResult =
+  | { status: 'found'; detail: BanLookup }
+  | { status: 'missing' }
+  | { status: 'error' };
+
+// Seul un 404 veut dire que l'adresse n'existe plus dans la BAN.
+export async function lookup(
+  id: string,
+  signal: AbortSignal,
+): Promise<LookupResult> {
+  try {
+    const response = await fetch(BAN_LOOKUP + encodeURIComponent(id), {
+      signal,
+    });
+    if (response.status === 404) return { status: 'missing' };
+    if (!response.ok) return { status: 'error' };
+    return { status: 'found', detail: (await response.json()) as BanLookup };
+  } catch {
+    return { status: 'error' };
+  }
 }
 
 async function reverse([lon, lat]: [number, number], signal: AbortSignal) {
@@ -73,7 +93,7 @@ async function reverse([lon, lat]: [number, number], signal: AbortSignal) {
     limit: '20',
   }).toString();
   const response = await fetch(url, { signal });
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error(`BAN : ${response.status}`);
   const data = (await response.json()) as BanReverse;
   return data.features.filter((f) => f.properties.type === 'housenumber');
 }
@@ -88,11 +108,12 @@ export function useBuildingAddresses(
     loading: false,
     linked: [],
     nearby: [],
+    nearbyError: false,
   });
 
   useEffect(() => {
     if (!building || !center) {
-      setState({ loading: false, linked: [], nearby: [] });
+      setState({ loading: false, linked: [], nearby: [], nearbyError: false });
       return;
     }
     const controller = new AbortController();
@@ -113,16 +134,19 @@ export function useBuildingAddresses(
       position: null,
       distance: null,
       missing: false,
+      unavailable: false,
     }));
-    setState({ loading: true, linked: base, nearby: [] });
+    setState({ loading: true, linked: base, nearby: [], nearbyError: false });
 
     Promise.all([
       Promise.all(
         base.map(async (address) => {
-          const detail = await lookup(address.id, controller.signal).catch(
-            () => null,
-          );
-          if (!detail) return { ...address, missing: true };
+          const result = await lookup(address.id, controller.signal);
+          if (result.status === 'missing') return { ...address, missing: true };
+          if (result.status === 'error') {
+            return { ...address, unavailable: true };
+          }
+          const { detail } = result;
           const position: [number, number] | null =
             detail.lon !== undefined && detail.lat !== undefined
               ? [detail.lon, detail.lat]
@@ -137,9 +161,13 @@ export function useBuildingAddresses(
           };
         }),
       ),
-      reverse(center, controller.signal).catch(() => []),
+      reverse(center, controller.signal).catch(() => null),
     ]).then(([linked, found]) => {
       if (controller.signal.aborted) return;
+      if (!found) {
+        setState({ loading: false, linked, nearby: [], nearbyError: true });
+        return;
+      }
       const linkedIds = new Set(linked.map((a) => a.id));
       const nearby = found
         .filter((f) => !linkedIds.has(f.properties.id))
@@ -154,7 +182,7 @@ export function useBuildingAddresses(
         })
         .filter((a) => a.distance <= NEARBY_ADDRESSES_RADIUS_M)
         .sort((a, b) => a.distance - b.distance);
-      setState({ loading: false, linked, nearby });
+      setState({ loading: false, linked, nearby, nearbyError: false });
     });
 
     return () => controller.abort();

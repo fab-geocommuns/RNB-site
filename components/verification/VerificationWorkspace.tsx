@@ -61,10 +61,13 @@ import {
   exportFileName,
   exportSession,
   loadSession,
+  lostResults,
+  normalizeRnbId,
   parseVerdictList,
   rnbIdOf,
   saveSession,
 } from '@/utils/verification/session';
+import { isTextEntry } from '@/utils/verification/shortcuts';
 
 const VERDICT_SEVERITY = {
   demoli: 'error',
@@ -304,6 +307,11 @@ function Legend({
                 <span style={{ color: ADDRESS_COLORS.link }}>- - -</span> Lien
                 entre le bâtiment et une adresse liée
               </li>
+              <li>
+                Signalements : <Dot color={REPORT_COLORS.pending} /> ouvert{' '}
+                <Dot color={REPORT_COLORS.fixed} /> corrigé{' '}
+                <Dot color={REPORT_COLORS.rejected} /> refusé
+              </li>
             </>
           )}
         </ul>
@@ -411,7 +419,7 @@ function VerdictEditor({
 
 function readQueryRnbId(): string | null {
   const q = new URLSearchParams(window.location.search).get('q');
-  return q ? q.trim().toUpperCase() : null;
+  return q ? normalizeRnbId(q) : null;
 }
 
 // Garde ?q=<rnb_id> dans l'URL : la barre d'adresse est toujours le lien de
@@ -436,7 +444,9 @@ export default function VerificationWorkspace() {
   const [oldPeriod, setOldPeriod] = useState<OrthoPeriod>(DEFAULT_OLD_PERIOD);
   const [view, setView] = useState<ViewId>('cartes');
   const [overlaysVisible, setOverlaysVisible] = useState(true);
-  const [mapReports, setMapReports] = useState<MapReport[]>([]);
+  // Signalements lus sur la carte qui les affiche ; null tant qu'elle ne les
+  // a pas lus pour le cas affiché.
+  const [mapReports, setMapReports] = useState<MapReport[] | null>(null);
   const registry = useMapRegistry();
   const commentRef = useRef<HTMLTextAreaElement>(null);
 
@@ -491,8 +501,12 @@ export default function VerificationWorkspace() {
     if (ready) writeQueryRnbId(rnbId || null);
   }, [ready, rnbId]);
 
+  // Changer de cas ou de vue invalide la liste : la carte la relira.
+  useEffect(() => setMapReports(null), [rnbId, view]);
+
   const onReportsInView = useCallback((reports: MapReport[]) => {
     setMapReports((previous) =>
+      previous &&
       previous.map((r) => r.id).join() === reports.map((r) => r.id).join()
         ? previous
         : reports,
@@ -520,13 +534,7 @@ export default function VerificationWorkspace() {
   // Raccourcis : 1 à 9 pour le verdict, flèches gauche/droite pour naviguer.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (
-        target.closest('input, textarea, select, [contenteditable="true"]') ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey
-      ) {
+      if (isTextEntry(e.target) || e.metaKey || e.ctrlKey || e.altKey) {
         return;
       }
       const verdict = verdicts[Number(e.key) - 1];
@@ -554,7 +562,18 @@ export default function VerificationWorkspace() {
     if (!file) return;
     try {
       const text = await file.text();
-      setSession(createSession(file.name, text, loadSession(file.name)));
+      const saved = loadSession(file.name);
+      const next = createSession(file.name, text, saved);
+      const lost = saved ? lostResults(saved, next) : 0;
+      if (
+        lost > 0 &&
+        !window.confirm(
+          `Une liste « ${file.name} » déjà en cours a ${lost} verdict(s) sur des bâtiments absents de ce fichier. Ils seront perdus (exportez-la d'abord pour les garder). Continuer ?`,
+        )
+      ) {
+        return;
+      }
+      setSession(next);
       setOffListRnbId(null);
       setImportError(null);
     } catch (error) {
@@ -1007,6 +1026,7 @@ export default function VerificationWorkspace() {
                 <VerificationMap
                   key="ortho-adresses"
                   mapStyle={STYLES.satellite.style}
+                  onReportsInView={onReportsInView}
                   extra={addressFeatures}
                   geometries={geometries}
                   bounds={bounds}

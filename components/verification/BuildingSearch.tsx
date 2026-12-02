@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { fr } from '@codegouvfr/react-dsfr';
 import { Alert } from '@codegouvfr/react-dsfr/Alert';
 import { Button } from '@codegouvfr/react-dsfr/Button';
@@ -8,6 +8,8 @@ import AddressInput from '@/components/address/AddressInput';
 import { AddressSuggestion } from '@/components/address/AddressAutocomplete';
 import { queryIsRnbId } from '@/components/address/utils';
 import { rnbApi } from '@/utils/rnbApi';
+import { createLatest } from '@/utils/verification/latest';
+import { normalizeRnbId } from '@/utils/verification/session';
 
 type FoundBuilding = {
   rnb_id: string;
@@ -21,10 +23,6 @@ type Paginated<T> = { results: T[] };
 // Rayon de repli quand l'adresse n'est rattachée à aucun bâtiment.
 const CLOSEST_RADIUS_M = 40;
 
-export function normalizeRnbId(query: string): string {
-  return query.replace(/[\s-]/g, '').toUpperCase();
-}
-
 // Recherche d'un bâtiment par identifiant RNB (Entrée) ou par adresse
 // (autocomplétion BAN). Une adresse donne les bâtiments qui y sont rattachés,
 // sinon les plus proches du point de l'adresse.
@@ -36,6 +34,8 @@ export default function BuildingSearch({
   const [results, setResults] = useState<FoundBuilding[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Une nouvelle recherche rend caduque la réponse d'une recherche en cours.
+  const latest = useRef(createLatest()).current;
 
   const select = (rnbId: string) => {
     setResults(null);
@@ -44,11 +44,15 @@ export default function BuildingSearch({
   };
 
   const onEnter = (value: string) => {
-    if (queryIsRnbId(value.trim())) select(normalizeRnbId(value.trim()));
+    if (!queryIsRnbId(value.trim())) return;
+    latest.next();
+    setLoading(false);
+    select(normalizeRnbId(value.trim()));
   };
 
   const onAddress = async (suggestion: AddressSuggestion) => {
     const [lon, lat] = suggestion.geometry.coordinates;
+    const token = latest.next();
     setLoading(true);
     setResults(null);
     setMessage(null);
@@ -61,12 +65,14 @@ export default function BuildingSearch({
           })
         ).results;
       }
+      if (!latest.isCurrent(token)) return;
       if (found.length === 0) {
         found = (
           await rnbApi.get<Paginated<FoundBuilding>>('buildings/closest/', {
             query: { point: `${lat},${lon}`, radius: CLOSEST_RADIUS_M },
           })
         ).results;
+        if (!latest.isCurrent(token)) return;
         if (found.length > 0) {
           setMessage(
             `Aucun bâtiment rattaché à cette adresse : bâtiments à moins de ${CLOSEST_RADIUS_M} m.`,
@@ -81,11 +87,12 @@ export default function BuildingSearch({
         setResults(found);
       }
     } catch (error) {
+      if (!latest.isCurrent(token)) return;
       setMessage(
         error instanceof Error ? error.message : 'Recherche impossible.',
       );
     } finally {
-      setLoading(false);
+      if (latest.isCurrent(token)) setLoading(false);
     }
   };
 

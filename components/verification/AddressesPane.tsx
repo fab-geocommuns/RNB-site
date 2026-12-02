@@ -7,13 +7,10 @@ import {
   NEARBY_ADDRESSES_RADIUS_M,
 } from '@/components/verification/useBuildingAddresses';
 import { formatHistoryDate } from '@/utils/verification/history';
+import { banMapUrl } from '@/utils/verification/links';
 
 const { decisions } = fr.colors.getHex({ isDark: false });
 const mention = { color: decisions.text.mention.grey.default };
-
-function banMapUrl([lon, lat]: [number, number]) {
-  return `https://adresse.data.gouv.fr/carte-base-adresse-nationale?lng=${lon}&lat=${lat}&zoom=20`;
-}
 
 // Adresses liées au bâtiment (certification BAN, sources, distance au
 // bâtiment) et adresses BAN proches qui ne lui sont pas liées.
@@ -22,7 +19,7 @@ export default function AddressesPane({
 }: {
   addresses: BuildingAddresses;
 }) {
-  const { linked, nearby, loading } = addresses;
+  const { linked, nearby, loading, nearbyError } = addresses;
 
   return (
     <div>
@@ -43,6 +40,10 @@ export default function AddressesPane({
               {a.missing ? (
                 <Badge small noIcon severity="error">
                   Absente de la BAN
+                </Badge>
+              ) : a.unavailable ? (
+                <Badge small noIcon severity="warning">
+                  BAN indisponible
                 </Badge>
               ) : a.certified === null ? null : a.certified ? (
                 <Badge small noIcon severity="success">
@@ -66,7 +67,7 @@ export default function AddressesPane({
                   {' · '}
                   <a
                     className="fr-link fr-link--sm"
-                    href={banMapUrl(a.position)}
+                    href={banMapUrl(a.position, 20)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -84,6 +85,10 @@ export default function AddressesPane({
       </h3>
       {loading ? (
         <p className="fr-text--sm">Recherche…</p>
+      ) : nearbyError ? (
+        <p className="fr-text--sm">
+          Recherche impossible : la BAN n&apos;a pas répondu.
+        </p>
       ) : nearby.length === 0 ? (
         <p className="fr-text--sm">Aucune.</p>
       ) : (

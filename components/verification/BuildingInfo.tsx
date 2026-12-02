@@ -9,12 +9,16 @@ import { Tag } from '@codegouvfr/react-dsfr/Tag';
 import { BuildingStatusMap } from '@/stores/contribution/contribution-types';
 import ReportStatus from '@/components/map/report/ReportStatus';
 import { ApiBuilding } from '@/components/verification/useCaseGeometries';
-import { distanceMeters } from '@/components/verification/useBuildingAddresses';
 import { useBuildingHistory } from '@/components/verification/useBuildingHistory';
 import { MapReport } from '@/components/verification/VerificationMap';
 import { Report } from '@/types/report';
-import { rnbApi } from '@/utils/rnbApi';
 import { describeHistory, HistoryTone } from '@/utils/verification/history';
+import { banMapUrl, remonterLeTempsUrl } from '@/utils/verification/links';
+import {
+  loadReport,
+  nearbyReports,
+  REPORTS_RADIUS_M,
+} from '@/utils/verification/reports';
 
 const { decisions } = fr.colors.getHex({ isDark: false });
 
@@ -24,9 +28,6 @@ const TONE_COLORS: Record<HistoryTone, string> = {
   change: decisions.text.mention.grey.default,
   removal: decisions.text.default.error.default,
 };
-
-// Rayon autour du bâtiment dans lequel on liste les signalements.
-export const REPORTS_RADIUS_M = 60;
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('fr-FR');
@@ -101,14 +102,8 @@ function ExternalLinks({
   if (center) {
     const [lon, lat] = center;
     links.push(
-      [
-        'Carte BAN',
-        `https://adresse.data.gouv.fr/carte-base-adresse-nationale?lng=${lon}&lat=${lat}&zoom=19`,
-      ],
-      [
-        'Remonter le temps',
-        `https://remonterletemps.ign.fr/comparer/?lon=${lon}&lat=${lat}&z=18&layer1=ORTHOIMAGERY.ORTHOPHOTOS.1950-1965&layer2=ORTHOIMAGERY.ORTHOPHOTOS&mode=vSlider`,
-      ],
+      ['Carte BAN', banMapUrl(center, 19)],
+      ['Remonter le temps', remonterLeTempsUrl(center)],
       [
         'Panoramax',
         `https://api.panoramax.xyz/#focus=map&map=19/${lat}/${lon}`,
@@ -226,23 +221,30 @@ export function History({ rnbId }: { rnbId: string }) {
   );
 }
 
+// Le détail de chaque signalement n'est demandé qu'une fois la section
+// ouverte, et gardé pour la session (`loadReport`).
 function Reports({ rnbId, reports }: { rnbId: string; reports: MapReport[] }) {
   const [details, setDetails] = useState<Record<number, Report>>({});
+  const [failed, setFailed] = useState<Record<number, true>>({});
   const ids = reports.map((r) => r.id).join(',');
 
   useEffect(() => {
-    const controller = new AbortController();
-    reports
-      .filter((r) => !details[r.id])
-      .forEach((r) =>
-        rnbApi
-          .get<Report>(`reports/${r.id}/`, { signal: controller.signal })
-          .then((report) =>
-            setDetails((previous) => ({ ...previous, [report.id]: report })),
-          )
-          .catch(() => {}),
-      );
-    return () => controller.abort();
+    let active = true;
+    reports.forEach((r) =>
+      loadReport(r.id)
+        .then(
+          (report) =>
+            active &&
+            setDetails((previous) => ({ ...previous, [r.id]: report })),
+        )
+        .catch(
+          () =>
+            active && setFailed((previous) => ({ ...previous, [r.id]: true })),
+        ),
+    );
+    return () => {
+      active = false;
+    };
     // Relancé quand la liste d'identifiants change, pas à chaque rendu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
@@ -300,7 +302,9 @@ function Reports({ rnbId, reports }: { rnbId: string; reports: MapReport[] }) {
                 n° {r.id}
               </a>
             </div>
-            {report ? (
+            {failed[r.id] && !report ? (
+              <p className="fr-text--sm fr-mb-0">Détail indisponible.</p>
+            ) : report ? (
               <p className="fr-text--sm fr-mb-0">
                 {formatDate(report.created_at)}
                 {report.author?.username ? ` · ${report.author.username}` : ''}
@@ -405,8 +409,12 @@ export function BuildingSummary({
   );
 }
 
+// La section des signalements reste ouverte ou fermée d'un cas à l'autre.
+let reportsOpen = false;
+
 // Sections repliables sur le bâtiment : signalements proches et historique.
-// À placer dans un `fr-accordions-group`.
+// À placer dans un `fr-accordions-group`. `reports` vaut `null` tant que la
+// carte plan n'a pas lu les signalements du cas.
 export function BuildingDetails({
   rnbId,
   center,
@@ -414,17 +422,25 @@ export function BuildingDetails({
 }: {
   rnbId: string;
   center: [number, number] | null;
-  reports: MapReport[];
+  reports: MapReport[] | null;
 }) {
-  const nearby = center
-    ? reports.filter(
-        (r) => distanceMeters(center, [r.lon, r.lat]) <= REPORTS_RADIUS_M,
-      )
-    : [];
+  const [expanded, setExpanded] = useState(reportsOpen);
+  const nearby = center ? nearbyReports(reports, center) : [];
   return (
     <>
-      <Accordion label={`Signalements proches (${nearby.length})`}>
-        <Reports rnbId={rnbId} reports={nearby} />
+      <Accordion
+        label={`Signalements proches (${nearby ? nearby.length : '…'})`}
+        expanded={expanded}
+        onExpandedChange={(next) => {
+          reportsOpen = next;
+          setExpanded(next);
+        }}
+      >
+        {!nearby ? (
+          <p className="fr-text--sm fr-mb-0">Lecture de la carte…</p>
+        ) : (
+          expanded && <Reports rnbId={rnbId} reports={nearby} />
+        )}
       </Accordion>
       <Accordion label="Historique">
         <History rnbId={rnbId} />

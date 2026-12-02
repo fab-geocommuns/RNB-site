@@ -36,10 +36,15 @@ export function columnIndex(table: CsvTable, name: string): number {
   return table.header.findIndex((h) => h.trim().toLowerCase() === name);
 }
 
+// « ndtb-6fjz 8g13 » → « NDTB6FJZ8G13 », la forme que renvoie l'API.
+export function normalizeRnbId(value: string): string {
+  return value.replace(/[\s-]/g, '').toUpperCase();
+}
+
 export function rnbIdOf(session: VerificationSession, row: number): string {
-  return (
-    session.table.rows[row]?.[columnIndex(session.table, RNB_ID)] ?? ''
-  ).trim();
+  return normalizeRnbId(
+    session.table.rows[row]?.[columnIndex(session.table, RNB_ID)] ?? '',
+  );
 }
 
 function sameCases(a: VerificationSession, b: VerificationSession): boolean {
@@ -47,6 +52,22 @@ function sameCases(a: VerificationSession, b: VerificationSession): boolean {
     a.table.rows.length === b.table.rows.length &&
     a.table.rows.every((_, i) => rnbIdOf(a, i) === rnbIdOf(b, i))
   );
+}
+
+function hasResult(result: CaseResult | undefined): result is CaseResult {
+  return Boolean(result && (result.verdict || result.commentaire));
+}
+
+// Verdicts saisis dans `saved` pour des bâtiments absents de `next` : ils
+// seraient perdus en remplaçant la sauvegarde par `next`.
+export function lostResults(
+  saved: VerificationSession,
+  next: VerificationSession,
+): number {
+  const kept = new Set(next.table.rows.map((_, i) => rnbIdOf(next, i)));
+  return saved.results.filter(
+    (result, i) => hasResult(result) && !kept.has(rnbIdOf(saved, i)),
+  ).length;
 }
 
 // Crée la session depuis le texte du CSV. Si une session sauvegardée porte le
@@ -80,11 +101,21 @@ export function createSession(
   if (saved && saved.fileName === fileName && sameCases(saved, session)) {
     session.results = fromFile.map((result, i) => {
       const previous = saved.results[i];
-      return previous && (previous.verdict || previous.commentaire)
-        ? previous
-        : result;
+      return hasResult(previous) ? previous : result;
     });
     session.current = saved.current;
+  } else if (saved && saved.fileName === fileName) {
+    // Même nom, autres cas (lignes ajoutées, retirées ou déplacées) : les
+    // verdicts saisis suivent leur bâtiment.
+    const byRnbId = new Map<string, CaseResult[]>();
+    saved.results.forEach((result, i) => {
+      if (!hasResult(result)) return;
+      const id = rnbIdOf(saved, i);
+      byRnbId.set(id, [...(byRnbId.get(id) ?? []), result]);
+    });
+    session.results = fromFile.map(
+      (result, i) => byRnbId.get(rnbIdOf(session, i))?.shift() ?? result,
+    );
   }
   // Un verdict déjà présent dans le fichier reste proposé.
   const known = new Set(session.verdicts);
