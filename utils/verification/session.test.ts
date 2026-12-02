@@ -173,4 +173,35 @@ describe('réimport avec un rnb_id en double', () => {
     expect(next.results).toEqual([{ verdict: 'debout', commentaire: 'c2' }]);
     expect(lostResults(saved, next)).toBe(1);
   });
+
+  it('reprend les verdicts quand la colonne cleabs est ajoutée ou retirée', () => {
+    const withCleabs = 'rnb_id,cleabs_bdtopo\nAAA,c1\nBBB,C2\n';
+    const saved = createSession('f.csv', withCleabs, null);
+    saved.results[0] = { verdict: 'demoli', commentaire: '' };
+    saved.results[1] = { verdict: 'debout', commentaire: '' };
+    const without = createSession('f.csv', 'rnb_id\nBBB\nAAA\n', saved);
+    expect(without.results.map((r) => r.verdict)).toEqual(['debout', 'demoli']);
+    expect(lostResults(saved, without)).toBe(0);
+    const back = createSession(
+      'f.csv',
+      'rnb_id,cleabs_bdtopo\nAAA,C1\n',
+      without,
+    );
+    expect(back.results.map((r) => r.verdict)).toEqual(['demoli']);
+  });
+
+  it('reprend un verdict malgré une casse différente du cleabs', () => {
+    const saved = createSession(
+      'f.csv',
+      'rnb_id,cleabs_bdtopo\nAAA,c1\n',
+      null,
+    );
+    saved.results[0] = { verdict: 'demoli', commentaire: '' };
+    const next = createSession(
+      'f.csv',
+      'rnb_id,cleabs_bdtopo\nBBB,C9\nAAA,C1\n',
+      saved,
+    );
+    expect(next.results[1].verdict).toBe('demoli');
+  });
 });

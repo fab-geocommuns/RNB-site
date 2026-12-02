@@ -48,17 +48,26 @@ export function rnbIdOf(session: VerificationSession, row: number): string {
   );
 }
 
-// Un cas = un rnb_id, et son candidat BD Topo quand le fichier en donne un.
-function caseKey(session: VerificationSession, row: number): string {
-  const idx = columnIndex(session.table, CLEABS);
-  const cleabs = idx === -1 ? '' : (session.table.rows[row]?.[idx] ?? '');
-  return `${rnbIdOf(session, row)}|${cleabs.trim()}`;
+// Clé d'un cas : le rnb_id, et le candidat BD Topo quand les deux fichiers
+// comparés ont la colonne cleabs (sinon un fichier qui l'ajoute ou la retire
+// perdrait tous ses verdicts).
+type CaseKey = (session: VerificationSession, row: number) => string;
+
+function caseKeyFor(a: VerificationSession, b: VerificationSession): CaseKey {
+  const withCleabs =
+    columnIndex(a.table, CLEABS) !== -1 && columnIndex(b.table, CLEABS) !== -1;
+  return (session, row) => {
+    const idx = columnIndex(session.table, CLEABS);
+    const cleabs = withCleabs ? (session.table.rows[row]?.[idx] ?? '') : '';
+    return `${rnbIdOf(session, row)}|${cleabs.trim().toUpperCase()}`;
+  };
 }
 
 function sameCases(a: VerificationSession, b: VerificationSession): boolean {
+  const key = caseKeyFor(a, b);
   return (
     a.table.rows.length === b.table.rows.length &&
-    a.table.rows.every((_, i) => caseKey(a, i) === caseKey(b, i))
+    a.table.rows.every((_, i) => key(a, i) === key(b, i))
   );
 }
 
@@ -67,7 +76,10 @@ function hasResult(result: CaseResult | undefined): result is CaseResult {
 }
 
 // Verdicts saisis dans `saved`, rangés par cas, dans l'ordre du fichier.
-function savedByCase(saved: VerificationSession): Map<string, CaseResult[]> {
+function savedByCase(
+  saved: VerificationSession,
+  caseKey: CaseKey,
+): Map<string, CaseResult[]> {
   const byCase = new Map<string, CaseResult[]>();
   saved.results.forEach((result, i) => {
     if (!hasResult(result)) return;
@@ -83,7 +95,8 @@ export function lostResults(
   saved: VerificationSession,
   next: VerificationSession,
 ): number {
-  const byCase = savedByCase(saved);
+  const caseKey = caseKeyFor(saved, next);
+  const byCase = savedByCase(saved, caseKey);
   next.table.rows.forEach((_, i) => byCase.get(caseKey(next, i))?.shift());
   return Array.from(byCase.values()).reduce((n, list) => n + list.length, 0);
 }
@@ -125,7 +138,8 @@ export function createSession(
   } else if (saved && saved.fileName === fileName) {
     // Même nom, autres cas (lignes ajoutées, retirées ou déplacées) : les
     // verdicts saisis suivent leur cas.
-    const byCase = savedByCase(saved);
+    const caseKey = caseKeyFor(saved, session);
+    const byCase = savedByCase(saved, caseKey);
     session.results = fromFile.map(
       (result, i) => byCase.get(caseKey(session, i))?.shift() ?? result,
     );

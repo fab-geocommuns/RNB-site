@@ -409,10 +409,6 @@ export function BuildingSummary({
   );
 }
 
-// La section des signalements reste ouverte ou fermée d'un cas à l'autre.
-// Section Signalements ouverte ou non, gardée d'un cas à l'autre.
-let reportsOpen = false;
-
 // Suit l'ouverture réelle de la section qui contient `ref`. Dans un
 // `fr-accordions-group`, le JS du DSFR referme une section quand on en ouvre
 // une autre sans passer par React : on lit donc la classe que le DSFR pose.
@@ -421,11 +417,8 @@ function useSectionOpen(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const collapse = ref.current?.closest('.fr-collapse');
     if (!collapse) return;
-    const read = () => {
-      const value = collapse.classList.contains('fr-collapse--expanded');
-      reportsOpen = value;
-      setOpen(value);
-    };
+    const read = () =>
+      setOpen(collapse.classList.contains('fr-collapse--expanded'));
     read();
     const observer = new MutationObserver(read);
     observer.observe(collapse, {
@@ -450,7 +443,6 @@ export function BuildingDetails({
   center: [number, number] | null;
   reports: MapReport[] | null;
 }) {
-  const [defaultOpen] = useState(reportsOpen);
   const reportsRef = useRef<HTMLDivElement>(null);
   const open = useSectionOpen(reportsRef);
   const nearby = center ? nearbyReports(reports, center) : [];
@@ -458,7 +450,6 @@ export function BuildingDetails({
     <>
       <Accordion
         label={`Signalements proches (${nearby ? nearby.length : '…'})`}
-        defaultExpanded={defaultOpen}
       >
         <div ref={reportsRef}>
           {!nearby ? (
