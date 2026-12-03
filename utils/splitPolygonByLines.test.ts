@@ -287,6 +287,43 @@ describe('splitPolygonByLines', () => {
       coordinates,
     });
 
+    it('découpe avec le trait réel qui faisait planter la page', () => {
+      // Reproduit dans le navigateur (bâtiment DKEZ4XM884VM, zoom 23,
+      // aimantation active) : le trait se termine sur l'arête d'un bâtiment
+      // voisin par un double-clic dont le second clic a bougé d'un pixel.
+      // mapbox-gl-draw ne reconnaît pas le second clic comme un clic sur le
+      // dernier point (le clic réel est à quelques pixels du point aimanté) et
+      // ajoute un point à 3e-8° du précédent, fusionné par l'arrondi.
+      const realBuilding: Polygon = {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [-0.566007766401008, 44.832171770890874],
+            [-0.56610886905137, 44.83220817454828],
+            [-0.566047834059136, 44.83226421216288],
+            [-0.565933120653437, 44.83221292491613],
+            [-0.565914911055719, 44.83220539924634],
+            [-0.565926693926797, 44.832191501637574],
+            [-0.56594496064112, 44.83219992671615],
+            [-0.565979159486322, 44.832160073343644],
+            [-0.566007766401008, 44.832171770890874],
+          ],
+        ],
+      };
+      const result = splitPolygonByLines(realBuilding, [
+        cut([
+          [-0.56592199984496, 44.832214609158285],
+          [-0.5659295435578144, 44.83218845453396],
+          [-0.5658633880343302, 44.83218935885074],
+          [-0.5658633629667236, 44.832189386066716],
+        ]),
+      ]);
+
+      expect(result).toHaveLength(2);
+      const sumArea = result!.reduce((acc, p) => acc + area(p), 0);
+      expect(sumArea).toBeCloseTo(area(realBuilding), 5);
+    });
+
     it('découpe quand le dernier point du trait est en double', () => {
       const result = splitPolygonByLines(building, [
         cut([
