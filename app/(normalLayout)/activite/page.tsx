@@ -9,8 +9,9 @@ import {
 } from '@/utils/contributionSummary';
 import pageTitle from '@/utils/pageTitle';
 
-// Details of the « Participer au RNB » section, linked from it. Not indexed,
-// like the preview of the section.
+// Details of the « Participer au RNB » section of the home page, linked from
+// it. Formerly /apercu-activite/details, redirected here (next.config.js). Not
+// indexed.
 export const metadata = pageTitle('Détail de l’activité', {
   robots: { index: false },
 });
@@ -32,12 +33,8 @@ export default async function Page({
     <main className="fr-container fr-mb-8w">
       <Breadcrumb
         currentPageLabel="Détail de l’activité"
-        segments={[
-          {
-            label: 'Aperçu de l’activité',
-            linkProps: { href: '/apercu-activite' },
-          },
-        ]}
+        homeLinkProps={{ href: '/' }}
+        segments={[]}
       />
       <h1>Détail de l’activité</h1>
       <p>
