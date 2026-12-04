@@ -28,12 +28,12 @@ export default function EditRNBButton({ modal }: any) {
           href="#"
           className={styles.infoBtn}
           onClick={(e) => explainBtnClickHandler(e)}
-          aria-label="Aide à l'édition du RNB"
+          aria-label="Aide pour modifier le RNB"
         >
           <i className="fr-icon fr-icon-question-line"></i>
         </a>
         <a href={editUrl} className={styles.editBtn}>
-          Éditer le RNB
+          Modifier le RNB
         </a>
       </span>
     </>
