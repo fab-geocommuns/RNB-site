@@ -74,11 +74,52 @@ function splitLineByPoints(
   }
   segments.push(current);
 
-  return segments.map((s) => ({
+  // Plusieurs points de coupe confondus (intersection avec le contour et
+  // auto-intersection au même endroit, trait qui repasse par un sommet…)
+  // produisent des morceaux de longueur nulle. `polygonize` les supporte mal :
+  // il lève une erreur ou boucle indéfiniment. On retire les points consécutifs
+  // identiques et les morceaux réduits à un point.
+  const samePosition = (a: Position, b: Position) =>
+    a[0] === b[0] && a[1] === b[1];
+  const cleanSegments = segments
+    .map((s) => s.filter((p, i) => i === 0 || !samePosition(p, s[i - 1])))
+    .filter((s) => s.length >= 2);
+
+  return cleanSegments.map((s) => ({
     type: 'Feature',
     properties: {},
     geometry: { type: 'LineString', coordinates: s },
   }));
+}
+
+/**
+ * Découpe les morceaux en arêtes élémentaires et retire les arêtes en double.
+ * Quand le trait repasse sur un côté du bâtiment (par exemple aimanté d'un
+ * sommet à l'autre), le même côté apparaît deux fois dans le graphe, et
+ * `polygonize` boucle alors indéfiniment.
+ */
+function uniqueEdges(pieces: Feature<LineString>[]): Feature<LineString>[] {
+  const seen = new Set<string>();
+  const edges: Feature<LineString>[] = [];
+  for (const piece of pieces) {
+    const coords = piece.geometry.coordinates;
+    for (let i = 0; i < coords.length - 1; i++) {
+      const a = coords[i];
+      const b = coords[i + 1];
+      if (a[0] === b[0] && a[1] === b[1]) continue;
+      const ka = `${a[0]},${a[1]}`;
+      const kb = `${b[0]},${b[1]}`;
+      const key = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      edges.push({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: [a, b] },
+      });
+    }
+  }
+  return edges;
 }
 
 /**
@@ -103,7 +144,7 @@ function splitPolygonByLine(
   }
 
   // Truncate coordinates to avoid floating-point precision issues
-  const truncatedLine = truncate(cutLine, { precision: 7 });
+  const truncatedLine = truncate(cutLine, { precision: CUT_LINE_PRECISION });
 
   // Find intersection points between the cut line and the polygon boundary
   const intersects = lineIntersect(outerLine, truncatedLine);
@@ -124,7 +165,9 @@ function splitPolygonByLine(
   ]);
 
   // Combine all line segments
-  const allPieces = featureCollection([...outerPieces, ...cutPieces]);
+  const allPieces = featureCollection(
+    uniqueEdges([...outerPieces, ...cutPieces]),
+  );
 
   // Reconstruct polygons from the line segments
   const polygonized = polygonize(allPieces);
@@ -143,6 +186,15 @@ function splitPolygonByLine(
 
   if (result.length < 2) {
     return null; // Didn't actually produce a valid split
+  }
+
+  // Les morceaux doivent paver le polygone sans se chevaucher : sur un trait
+  // emmêlé, `polygonize` peut renvoyer des anneaux imbriqués dont la somme des
+  // aires dépasse celle du bâtiment. On refuse alors la découpe.
+  const polygonArea = area(polygon);
+  const piecesArea = result.reduce((sum, piece) => sum + area(piece), 0);
+  if (Math.abs(piecesArea - polygonArea) / polygonArea > 1e-3) {
+    return null;
   }
 
   return result as Feature<Polygon>[];
@@ -190,6 +242,33 @@ const extendEndpointOutward = (
   const ux = (endpoint[0] - neighbor[0]) / len;
   const uy = (endpoint[1] - neighbor[1]) / len;
   return [endpoint[0] + ux * amount, endpoint[1] + uy * amount];
+};
+
+/**
+ * Précision (en décimales de degré) à laquelle le trait de coupe est arrondi
+ * avant la découpe. Doit rester celle de `truncate` dans `splitPolygonByLine`.
+ */
+const CUT_LINE_PRECISION = 7;
+
+/**
+ * Arrondit le trait de coupe et retire les points consécutifs confondus après
+ * l'arrondi (point en double, double-clic, points à moins de 1e-7° l'un de
+ * l'autre). Sans ça, un segment de longueur nulle arrive jusqu'à `polygonize`,
+ * qui lève « Each LinearRing of a Polygon must have 4 or more Positions. ».
+ */
+const removeDuplicatePoints = (coords: Position[]): Position[] => {
+  const factor = 10 ** CUT_LINE_PRECISION;
+  const result: Position[] = [];
+  for (const [x, y] of coords) {
+    const rounded: Position = [
+      Math.round(x * factor) / factor,
+      Math.round(y * factor) / factor,
+    ];
+    const prev = result[result.length - 1];
+    if (prev && prev[0] === rounded[0] && prev[1] === rounded[1]) continue;
+    result.push(rounded);
+  }
+  return result;
 };
 
 /**
@@ -252,11 +331,17 @@ export function splitPolygonByLines(
     Math.hypot(maxX - minX, maxY - minY) * EXTENSION_RATIO;
 
   for (const lineGeom of lines) {
+    const cleanCoords = removeDuplicatePoints(
+      (lineGeom as LineString).coordinates,
+    );
+    // Un trait réduit à un seul point ne découpe rien
+    if (cleanCoords.length < 2) return null;
+
     const line: Feature<LineString> = {
       type: 'Feature',
       properties: {},
       geometry: extendCutLine(
-        lineGeom as LineString,
+        { type: 'LineString', coordinates: cleanCoords },
         originalPolygon,
         extensionAmount,
       ),
