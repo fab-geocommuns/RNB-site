@@ -19,6 +19,9 @@ const HISTORY = JSON.parse(
   readFileSync(new URL('../fixtures/data/history.json', import.meta.url)),
 );
 
+// GET /auth/mfa/status/ answers, per token, set through POST /__mfa-status
+const mfaStatusSetByTests = new Map();
+
 const PORT = Number(process.env.MOCK_SERVER_PORT || 8001);
 const HOST = process.env.MOCK_SERVER_HOST || '127.0.0.1';
 console.log(`[mock-server] starting on ${HOST}:${PORT} (pid=${process.pid})`);
@@ -89,6 +92,17 @@ const server = createServer((req, res) => {
 
   if (path === '/__health') {
     return json(res, 200, { ok: true });
+  }
+  // Lets a test change the MFA status of its own token, as another session would
+  if (method === 'POST' && path === '/__mfa-status') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const { accessToken, configured } = JSON.parse(raw || '{}');
+      mfaStatusSetByTests.set(`Token ${accessToken}`, configured);
+      json(res, 200, {});
+    });
+    return;
   }
 
   // RNB API
@@ -200,6 +214,23 @@ const server = createServer((req, res) => {
           groups: ['Contributors', 'Admins'],
         });
       }
+      // Login codes returned by /auth/mfa/confirm/ (cf. tests/login-mfa.spec.ts)
+      if (code === 'code-enrolement') {
+        return json(res, 200, {
+          id: 7,
+          token: 'jeton-enrole',
+          username: 'enrole',
+          groups: ['Contributors'],
+        });
+      }
+      if (code === 'code-enrolement-suggere') {
+        return json(res, 200, {
+          id: 12,
+          token: 'jeton-renouvele',
+          username: 'enrolement-suggere',
+          groups: ['Contributors'],
+        });
+      }
       json(res, 400, { error: 'invalid_code' });
     });
     return;
@@ -215,8 +246,100 @@ const server = createServer((req, res) => {
     });
     return res.end();
   }
+  // Login from next-auth `authorize` (cf. tests/login-mfa.spec.ts): the
+  // outcome depends on the account, the code is checked for `mfa@exemple.fr`
+  // (`429429` hits the rate limit, `500500` a server error).
+  if (method === 'POST' && path === '/api/alpha/login/') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}');
+      const { username, password, otp } = body;
+      const user = {
+        id: 12,
+        token: 'jeton-connexion',
+        username: String(username).split('@')[0],
+        groups: ['Contributors'],
+      };
+      const mfaError = ({ error, detail }) => json(res, 401, { error, detail });
+      const throttled = () =>
+        json(res, 429, {
+          detail: 'Requête limitée. Expected available in 60 seconds.',
+        });
+      // Only the login fields reach the API, not next-auth's own ones
+      const onlyLoginFields = Object.keys(body).every((field) =>
+        ['username', 'password', 'otp'].includes(field),
+      );
+
+      if (password === 'mot-de-passe' && onlyLoginFields) {
+        if (username === 'trop-de-tentatives@exemple.fr') return throttled();
+        if (username === 'sans-mfa@exemple.fr') return json(res, 200, user);
+        if (username === 'enrolement-suggere@exemple.fr') {
+          return json(res, 200, { ...user, mfa_setup_suggested: true });
+        }
+        // Suggested enrollment, answered without a username
+        if (/^sans-nom-\w+@exemple\.fr$/.test(username)) {
+          const { username: _, ...userWithoutName } = user;
+          return json(res, 200, {
+            ...userWithoutName,
+            mfa_setup_suggested: true,
+          });
+        }
+        if (username === 'enrolement-obligatoire@exemple.fr') {
+          return mfaError({
+            error: 'mfa_setup_required',
+            detail:
+              "Configurez une application d'authentification pour vous connecter.",
+          });
+        }
+        if (username === 'mfa@exemple.fr') {
+          if (!otp) {
+            return mfaError({
+              error: 'mfa_required',
+              detail: "Code d'authentification requis.",
+            });
+          }
+          if (otp === '123456' || otp === 'k3m7qz2a') {
+            return json(res, 200, user);
+          }
+          if (otp === '429429') return throttled();
+          if (otp === '500500') return json(res, 500, { detail: 'Erreur' });
+          return mfaError({
+            error: 'mfa_invalid',
+            detail:
+              "Code d'authentification invalide ou expiré. Patientez quelques secondes avant de réessayer.",
+          });
+        }
+      }
+      json(res, 400, {
+        non_field_errors: [
+          "Impossible de se connecter avec les informations d'identification fournies.",
+        ],
+      });
+    });
+    return;
+  }
   if (method === 'GET' && path === '/api/alpha/notifications/preferences/') {
     return json(res, 200, { subscribed: true });
+  }
+  // Server-side read of /mon-compte/securite (cf. tests/mfa-security.spec.ts):
+  // `jeton-enrole` is the token of an account that has just activated it,
+  // `jeton-etat-illisible` gets a body without the flag
+  if (method === 'GET' && path === '/api/alpha/auth/mfa/status/') {
+    if (req.headers.authorization === 'Token jeton-etat-illisible') {
+      return json(res, 200, {});
+    }
+    const configured =
+      mfaStatusSetByTests.get(req.headers.authorization) ??
+      {
+        'Token jeton-mfa': true,
+        'Token jeton-enrole': true,
+        'Token jeton-sans-application': false,
+      }[req.headers.authorization];
+    if (configured === undefined) {
+      return json(res, 401, { detail: 'Token invalide.' });
+    }
+    return json(res, 200, { configured });
   }
 
   // Ghost CMS — only used at SSR for the home page. The Ghost client hits
