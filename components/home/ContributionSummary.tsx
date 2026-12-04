@@ -202,8 +202,7 @@ export function FigureCards({
 }
 
 // Page of the rankings, cities and newcomers, opened on the selected period
-export const detailsHref = (period: Period) =>
-  `/apercu-activite/details?periode=${period}`;
+export const detailsHref = (period: Period) => `/activite?periode=${period}`;
 
 // « Participer au RNB » section of the home page: the number of contributions
 // and of contributing organizations. A selector picks the period (the last 7

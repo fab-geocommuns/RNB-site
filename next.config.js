@@ -14,6 +14,18 @@ const nextConfig = {
           'https://rnb-fr.gitbook.io/documentation/api-et-outils/api-batiments/editer-le-rnb/guide-dedition-du-rnb',
         permanent: false,
       },
+      // the preview of the « Participer au RNB » section, now on the home page,
+      // and its details page, moved; the query string (?periode=) is kept
+      {
+        source: '/apercu-activite',
+        destination: '/',
+        permanent: true,
+      },
+      {
+        source: '/apercu-activite/details',
+        destination: '/activite',
+        permanent: true,
+      },
     ];
   },
 

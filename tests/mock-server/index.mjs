@@ -22,6 +22,10 @@ const HISTORY = JSON.parse(
 // GET /auth/mfa/status/ answers, per token, set through POST /__mfa-status
 const mfaStatusSetByTests = new Map();
 
+// GET /contributions/summaries/ fails while set, through
+// POST /__contribution-summaries { fail: true }
+let contributionSummariesFail = false;
+
 const PORT = Number(process.env.MOCK_SERVER_PORT || 8001);
 const HOST = process.env.MOCK_SERVER_HOST || '127.0.0.1';
 console.log(`[mock-server] starting on ${HOST}:${PORT} (pid=${process.pid})`);
@@ -34,7 +38,8 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
-// « Participer au RNB » section (/apercu-activite) and its details page.
+// « Participer au RNB » section of the home page and its details page
+// (/activite).
 // Chosen to show the edge cases: no new organization over 7 days (no delta), a
 // 1-row ranking (its card is hidden), an organization with a short name (the
 // full name in a tooltip) or without
@@ -105,6 +110,16 @@ const server = createServer((req, res) => {
     return;
   }
 
+  if (method === 'POST' && path === '/__contribution-summaries') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      contributionSummariesFail = !!JSON.parse(raw || '{}').fail;
+      json(res, 200, {});
+    });
+    return;
+  }
+
   // RNB API
   if (method === 'GET' && path === '/api/alpha/diffusion_databases') {
     return json(res, 200, []);
@@ -120,6 +135,9 @@ const server = createServer((req, res) => {
     return json(res, 200, HISTORY);
   }
   if (method === 'GET' && path === '/api/alpha/contributions/summaries/') {
+    if (contributionSummariesFail) {
+      return json(res, 500, { detail: 'Internal error (mock).' });
+    }
     // the 7-day window: fewer cities, another newcomer; the whole period:
     // more of everything, its own newcomer
     const summaries = {
