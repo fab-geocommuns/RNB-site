@@ -29,12 +29,15 @@
   padding: 20px 24px;
   background: #e7edff;
   border-radius: 6px;
-  color: #1a73e8;
+  // Bleu France on #e7edff: 12.7:1, above the 4.5:1 WCAG AA needs for body
+  // text. The whole block (title and steps) uses it.
+  color: var(--blue-france-sun-113-625);
   font-weight: 700;
   text-decoration: none;
 
-  p {
+  h2 {
     margin: 0 0 12px;
+    color: inherit;
   }
 
   ol {
