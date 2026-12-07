@@ -454,6 +454,71 @@ describe('splitPolygonByLines', () => {
     });
   });
 
+  // Un trait qui sort par un sommet du bâtiment et revient (aimanté sur ce
+  // sommet) passe deux fois au même point du contour, sans qu'aucun point du
+  // trait soit en double : `polygonize` levait la même erreur.
+  it('découpe sans lever quand le trait sort par un sommet et revient', () => {
+    // Bâtiment en L, en unités de 1e-4° autour de (2.35, 48.85)
+    const u = (x: number, y: number) => [2.35 + x * 1e-4, 48.85 + y * 1e-4];
+    const lShape: Polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [3, 0],
+          [3, 1],
+          [1, 1],
+          [1, 3],
+          [0, 3],
+          [0, 0],
+        ].map(([x, y]) => u(x, y)),
+      ],
+    };
+
+    const result = splitPolygonByLines(lShape, [
+      {
+        type: 'LineString',
+        coordinates: [u(0.945, 1.158), u(3, 1), u(-0.073, 1.069)],
+      },
+    ]);
+
+    expect(result).not.toBeNull();
+    const sumArea = result!.reduce((acc, p) => acc + area(p), 0);
+    expect(sumArea / area(lShape)).toBeCloseTo(1, 3);
+  });
+
+  // Un sommet en double dans le contour du bâtiment donne une arête de
+  // longueur nulle : `polygonize` levait la même erreur.
+  it('découpe un bâtiment dont le contour a un sommet en double', () => {
+    const square: Polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [10, 0],
+          [10, 0],
+          [10, 10],
+          [0, 10],
+          [0, 0],
+        ],
+      ],
+    };
+
+    const result = splitPolygonByLines(square, [
+      {
+        type: 'LineString',
+        coordinates: [
+          [5, -1],
+          [5, 11],
+        ],
+      },
+    ]);
+
+    expect(result).toHaveLength(2);
+    const sumArea = result!.reduce((acc, p) => acc + area(p), 0);
+    expect(sumArea).toBeCloseTo(area(square), 5);
+  });
+
   it('refuse un trait emmêlé dont les morceaux se chevaucheraient', () => {
     const building: Polygon = {
       type: 'Polygon',
