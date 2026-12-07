@@ -7,7 +7,11 @@ import Input from '@codegouvfr/react-dsfr/Input';
 import { TagProps } from '@codegouvfr/react-dsfr/Tag';
 import TagsGroup from '@codegouvfr/react-dsfr/TagsGroup';
 import { ComponentProps, useRef, useState } from 'react';
-import Captcha from '@/components/authentication/Captcha';
+import {
+  CAPTCHA_UNAVAILABLE_MESSAGE,
+  CaptchaStatus,
+  solveCaptcha,
+} from '@/components/authentication/solveCaptcha';
 import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
 import {
   AdsAccessRequestErrors,
@@ -16,8 +20,6 @@ import {
   validateInseeCode,
 } from './accessRequest';
 import { requestAdsAccess } from './requestAdsAccess';
-
-const captchaEnabled = process.env.NEXT_PUBLIC_ENABLE_CAPTCHA === 'true';
 
 type TagsTuple = ComponentProps<typeof TagsGroup>['tags'];
 
@@ -31,11 +33,6 @@ export default function AdsAccessRequestForm() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [captchaSolution, setCaptchaSolution] = useState<string | null>(null);
-  // The captcha is mounted when the user engages with the form. A solution is
-  // single-use: the key remounts it after each call to the server.
-  const [captchaMounted, setCaptchaMounted] = useState(false);
-  const [captchaKey, setCaptchaKey] = useState(0);
 
   const clearFieldError = (field: keyof AdsAccessRequestErrors) =>
     setFieldErrors((errors) => ({ ...errors, [field]: undefined }));
@@ -105,8 +102,22 @@ export default function AdsAccessRequestForm() {
     setFieldErrors({});
 
     setSubmitting(true);
+    const captchaResult = await solveCaptcha();
+    if (captchaResult.status === CaptchaStatus.CANCELLED) {
+      setSubmitting(false);
+      return;
+    }
+    if (captchaResult.status === CaptchaStatus.UNAVAILABLE) {
+      setError(CAPTCHA_UNAVAILABLE_MESSAGE);
+      setSubmitting(false);
+      return;
+    }
+
     try {
-      const result = await requestAdsAccess({ ...values, captchaSolution });
+      const result = await requestAdsAccess({
+        ...values,
+        captchaSolution: captchaResult.token,
+      });
       if (result.status === 'success') {
         setSuccess(true);
         return;
@@ -119,8 +130,6 @@ export default function AdsAccessRequestForm() {
       setError(UNEXPECTED_ERROR_MESSAGE);
     } finally {
       setSubmitting(false);
-      setCaptchaSolution(null);
-      setCaptchaKey((key) => key + 1);
     }
   };
 
@@ -145,12 +154,7 @@ export default function AdsAccessRequestForm() {
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={handleSubmit}
-      onFocus={() => setCaptchaMounted(true)}
-      onInput={() => setCaptchaMounted(true)}
-    >
+    <form noValidate onSubmit={handleSubmit}>
       {error && (
         <div className={fr.cx('fr-mb-3w')}>
           <Alert
@@ -210,15 +214,7 @@ export default function AdsAccessRequestForm() {
         state={fieldState(fieldErrors.organisation)}
         stateRelatedMessage={fieldErrors.organisation}
       />
-      {captchaEnabled && captchaMounted && (
-        <div className={fr.cx('fr-mb-3w')}>
-          <Captcha key={captchaKey} onSolved={setCaptchaSolution} />
-        </div>
-      )}
-      <Button
-        type="submit"
-        disabled={submitting || (captchaEnabled && !captchaSolution)}
-      >
+      <Button type="submit" disabled={submitting}>
         Envoyer la demande
       </Button>
     </form>

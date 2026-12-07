@@ -4,7 +4,12 @@ import { Input } from '@codegouvfr/react-dsfr/Input';
 import { PasswordInput } from '@codegouvfr/react-dsfr/blocks/PasswordInput';
 import { useState } from 'react';
 import Alert from '@codegouvfr/react-dsfr/Alert';
-import Captcha from './Captcha';
+import Button from '@codegouvfr/react-dsfr/Button';
+import {
+  CAPTCHA_UNAVAILABLE_MESSAGE,
+  CaptchaStatus,
+  solveCaptcha,
+} from './solveCaptcha';
 import { rnbApi, RnbApiError } from '@/utils/rnbApi';
 
 type CreateAccountErrors = {
@@ -29,11 +34,7 @@ export default function CreateAccountForm() {
   const [createAccountErrors, setCreateAccountErrors] = useState(noErrors());
   const [genericError, setGenericError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [captchaSolution, setCaptchaSolution] = useState<string | null>(null);
-  // A solution is single-use: the captcha is unmounted after each request and
-  // mounted again when the user engages with the form.
-  const [captchaMounted, setCaptchaMounted] = useState(false);
-  const isCaptchaEnabled = process.env.NEXT_PUBLIC_ENABLE_CAPTCHA === 'true';
+  const [submitting, setSubmitting] = useState(false);
 
   const clearError = (field: keyof CreateAccountErrors) => {
     setCreateAccountErrors({
@@ -85,8 +86,17 @@ export default function CreateAccountForm() {
       return;
     }
 
-    setCaptchaSolution(null);
-    setCaptchaMounted(false);
+    setSubmitting(true);
+    const captchaResult = await solveCaptcha();
+    if (captchaResult.status === CaptchaStatus.CANCELLED) {
+      setSubmitting(false);
+      return;
+    }
+    if (captchaResult.status === CaptchaStatus.UNAVAILABLE) {
+      setGenericError(CAPTCHA_UNAVAILABLE_MESSAGE);
+      setSubmitting(false);
+      return;
+    }
 
     try {
       await rnbApi.post('/auth/users/', {
@@ -95,7 +105,7 @@ export default function CreateAccountForm() {
         password: values.password,
         last_name: values.lastName,
         first_name: values.firstName,
-        captcha_solution: captchaSolution,
+        captcha_solution: captchaResult.token,
       });
       setSuccess(true);
     } catch (error) {
@@ -130,6 +140,8 @@ export default function CreateAccountForm() {
         'Une erreur est survenue lors de la création de votre compte',
       );
       throw error;
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -155,11 +167,7 @@ export default function CreateAccountForm() {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      onFocus={() => setCaptchaMounted(true)}
-      onInput={() => setCaptchaMounted(true)}
-    >
+    <form onSubmit={handleSubmit}>
       {genericError ? (
         <div className="fr-mb-3w">
           <Alert
@@ -232,19 +240,9 @@ export default function CreateAccountForm() {
           onChange: (e) => clearError('confirmPassword'),
         }}
       />
-      <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-        <button
-          style={{ flex: '0 0 auto' }}
-          disabled={!captchaSolution && isCaptchaEnabled}
-          className="fr-btn"
-          type="submit"
-        >
-          Créer un compte
-        </button>
-        {isCaptchaEnabled && captchaMounted && (
-          <Captcha style={{ flex: '1 0 0' }} onSolved={setCaptchaSolution} />
-        )}
-      </div>
+      <Button type="submit" disabled={submitting}>
+        Créer un compte
+      </Button>
       <p className="fr-mt-3w">
         Vous avez déjà un compte RNB ?{' '}
         <a href="/connexion" className="fr-link">
