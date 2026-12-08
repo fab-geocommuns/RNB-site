@@ -52,7 +52,7 @@ export const HELP_VARIATIONS: HelpVariation[] = [
 
             <p>
               Vous constatez une mauvaise information sur un bâtiment ? Vous
-              pouvez directement modifier les bâtiments de votre copropriété
+              pouvez directement éditer les bâtiments de votre copropriété
               depuis ce site.
             </p>
           </>
@@ -63,7 +63,7 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         content: (
           <>
             <p>
-              Avec le bouton <b>« Modifier le RNB »</b> en haut de la page, vous
+              Avec le bouton <b>« Éditer le RNB »</b> en haut de la page, vous
               pouvez :
             </p>
             <ul>
@@ -104,7 +104,7 @@ export const HELP_VARIATIONS: HelpVariation[] = [
 
             <p>
               Vous constatez une mauvaise information sur un bâtiment ? Vous
-              pouvez directement modifier les bâtiments de votre parc depuis ce
+              pouvez directement éditer les bâtiments de votre parc depuis ce
               site.
             </p>
           </>
@@ -115,7 +115,7 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         content: (
           <>
             <p>
-              Avec le bouton <b>« Modifier le RNB »</b> en haut de la page, vous
+              Avec le bouton <b>« Éditer le RNB »</b> en haut de la page, vous
               pouvez :
             </p>
             <ul>
@@ -156,7 +156,7 @@ export const HELP_VARIATIONS: HelpVariation[] = [
 
             <p>
               Vous constatez une mauvaise information sur un bâtiment ? Vous
-              pouvez directement modifier les bâtiments de votre parc depuis ce
+              pouvez directement éditer les bâtiments de votre parc depuis ce
               site.
             </p>
           </>
@@ -167,7 +167,7 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         content: (
           <>
             <p>
-              Avec le bouton <b>« Modifier le RNB »</b> en haut de la page, vous
+              Avec le bouton <b>« Éditer le RNB »</b> en haut de la page, vous
               pouvez :
             </p>
             <ul>
@@ -198,9 +198,9 @@ function HelpLinks() {
             href="https://rnb-fr.gitbook.io/documentation/guides/editer-le-rnb-dans-les-regles-de-lart"
             target="_blank"
             rel="noopener"
-            title="Guide pour modifier les bâtiments - nouvelle fenêtre"
+            title="Guide pour éditer les bâtiments - nouvelle fenêtre"
           >
-            Guide pour modifier les bâtiments
+            Guide pour éditer les bâtiments
           </a>
         </li>
         <li>
@@ -343,7 +343,7 @@ export function HelpSourceModalBody({
           >
             {isLast
               ? 'Continuer vers le Référentiel National des Bâtiments'
-              : 'Comment modifier des bâtiments'}
+              : 'Comment éditer le RNB'}
           </button>
         </div>
       </div>
