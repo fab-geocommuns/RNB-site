@@ -1,7 +1,11 @@
 'use server';
 
 import { ActionResult } from '@/utils/actionResult';
-import { checkCaptcha, CaptchaCheck, CAPTCHA_REFUSED_MESSAGE } from './captcha';
+import {
+  checkAltcha,
+  CaptchaCheck,
+  CAPTCHA_REFUSED_MESSAGE,
+} from '@/components/captcha/altcha';
 import { BREVO_INVALID_PARAMETER_CODE, BrevoError, callBrevo } from './brevo';
 
 type NewsletterErrors = { email?: string; captcha?: string };
@@ -19,7 +23,9 @@ export async function subscribeToNewsletter({
     throw new Error('BREVO_API_KEY is not configured');
   }
 
-  if ((await checkCaptcha({ captchaSolution })) === CaptchaCheck.REFUSED) {
+  if (
+    (await checkAltcha({ payload: captchaSolution })) === CaptchaCheck.REFUSED
+  ) {
     return {
       status: 'rejected',
       errors: { captcha: CAPTCHA_REFUSED_MESSAGE },

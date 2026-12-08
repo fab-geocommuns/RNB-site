@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const checkCaptcha = vi.hoisted(() => vi.fn());
+const checkAltcha = vi.hoisted(() => vi.fn());
 const sendTransactionalEmail = vi.hoisted(() => vi.fn());
-vi.mock('@/components/newsletter/captcha', async (importActual) => ({
-  ...(await importActual<typeof import('@/components/newsletter/captcha')>()),
-  checkCaptcha,
+vi.mock('@/components/captcha/altcha', async (importActual) => ({
+  ...(await importActual<typeof import('@/components/captcha/altcha')>()),
+  checkAltcha,
 }));
 vi.mock('@/components/newsletter/brevo', async (importActual) => ({
   ...(await importActual<typeof import('@/components/newsletter/brevo')>()),
@@ -12,7 +12,7 @@ vi.mock('@/components/newsletter/brevo', async (importActual) => ({
 }));
 
 import { BrevoError, TransactionalEmail } from '@/components/newsletter/brevo';
-import { CaptchaCheck } from '@/components/newsletter/captcha';
+import { CaptchaCheck } from '@/components/captcha/altcha';
 import { requestAdsAccess } from './requestAdsAccess';
 
 const validRequest = {
@@ -24,7 +24,7 @@ const validRequest = {
 
 describe('requestAdsAccess', () => {
   beforeEach(() => {
-    checkCaptcha.mockReset().mockResolvedValue(CaptchaCheck.PASSED);
+    checkAltcha.mockReset().mockResolvedValue(CaptchaCheck.PASSED);
     sendTransactionalEmail.mockReset().mockResolvedValue(undefined);
     vi.stubEnv('BREVO_API_KEY', 'test-key');
   });
@@ -67,23 +67,24 @@ describe('requestAdsAccess', () => {
         inseeCodes: expect.any(String),
       },
     });
-    expect(checkCaptcha).not.toHaveBeenCalled();
+    expect(checkAltcha).not.toHaveBeenCalled();
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
   });
 
   it("renvoie l'erreur captcha sans envoyer d'email quand il est refusé", async () => {
-    checkCaptcha.mockResolvedValue(CaptchaCheck.REFUSED);
+    checkAltcha.mockResolvedValue(CaptchaCheck.REFUSED);
 
     expect(await requestAdsAccess(validRequest)).toEqual({
       status: 'rejected',
       errors: { captcha: 'Vérification anti-robot invalide.' },
     });
+    expect(checkAltcha).toHaveBeenCalledWith({ payload: 'solution' });
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
   });
 
   it("propage l'erreur du captcha sans envoyer d'email", async () => {
     const failure = new Error('Captcha is misconfigured');
-    checkCaptcha.mockRejectedValue(failure);
+    checkAltcha.mockRejectedValue(failure);
 
     await expect(requestAdsAccess(validRequest)).rejects.toBe(failure);
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
