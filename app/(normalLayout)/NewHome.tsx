@@ -22,7 +22,7 @@ const logError = (source: string) => (error: unknown) => {
   return null;
 };
 
-// « Participer au RNB » section, streamed apart from the rest of the page: the
+// « Contribuer au RNB » section, streamed apart from the rest of the page: the
 // summaries API may take up to its timeout (30 s) when its cache is cold, and
 // must not hold the page meanwhile. Hidden when the API fails (the loader logs
 // the error).

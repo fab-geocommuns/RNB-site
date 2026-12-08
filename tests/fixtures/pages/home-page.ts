@@ -34,7 +34,7 @@ export class HomePage extends RNBPage {
     this.useCasesTitle = page.locator('h2').getByText("Cas d'usage");
     this.faqButton = page.getByText('Consulter la Foire aux Questions');
     this.contributionSection = page.locator('section').filter({
-      has: page.getByRole('heading', { name: 'Participer au RNB' }),
+      has: page.getByRole('heading', { name: 'Contribuer au RNB' }),
     });
   }
 }

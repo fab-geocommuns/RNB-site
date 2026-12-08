@@ -204,7 +204,7 @@ export function FigureCards({
 // Page of the rankings, cities and newcomers, opened on the selected period
 export const detailsHref = (period: Period) => `/activite?periode=${period}`;
 
-// « Participer au RNB » section of the home page: the number of contributions
+// « Contribuer au RNB » section of the home page: the number of contributions
 // and of contributing organizations. A selector picks the period (the last 7
 // or 30 days, or the whole period), one summary
 // per period; the rest of the summary is on the details page. Renders nothing
@@ -235,7 +235,7 @@ export default function ContributionSummary({
         className={fr.cx('fr-mb-2w') + ' section__title'}
         style={{ textAlign: 'left' }}
       >
-        Participer au RNB
+        Contribuer au RNB
       </h2>
       <p
         className={fr.cx('fr-text--regular', 'fr-mb-2w') + ' section__subtitle'}
