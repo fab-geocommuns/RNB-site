@@ -341,9 +341,7 @@ export function HelpSourceModalBody({
             aria-controls={isLast ? 'modal-0' : undefined}
             onClick={onNext}
           >
-            {isLast
-              ? 'Continuer vers le Référentiel National des Bâtiments'
-              : 'Comment éditer le RNB'}
+            {isLast ? 'Consulter la carte' : 'Comment éditer le RNB'}
           </button>
         </div>
       </div>
