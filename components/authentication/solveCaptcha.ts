@@ -35,6 +35,11 @@ declare global {
 // image before opening the window: no network, so a few seconds are plenty.
 const WINDOW_OPEN_TIMEOUT_MS = 10_000;
 
+// lib.js and the captcha script weigh under 40 KB together: a minute covers a
+// very slow connection. A browser can wait forever on a server that never
+// answers, which would keep the form locked.
+const SCRIPTS_LOAD_TIMEOUT_MS = 60_000;
+
 enum LibState {
   IDLE = 'idle',
   LOADING = 'loading',
@@ -117,8 +122,16 @@ function loadLibrary({
   lib.src = `${GEOCAPTCHA_API}/lib.js?dsfr=true`;
   lib.async = true;
   let captchaScript: HTMLScriptElement | undefined;
+  // A removed script still runs once downloaded: its late events must neither
+  // open a window for a settled attempt nor reset the next one.
+  let failed = false;
 
   const fail = (error: Error) => {
+    if (failed) {
+      return;
+    }
+    failed = true;
+    clearTimeout(loadTimer);
     lib.remove();
     captchaScript?.remove();
     releaseTabKey();
@@ -129,8 +142,15 @@ function loadLibrary({
     onUnavailable();
   };
 
+  const loadTimer = setTimeout(
+    () => fail(new Error('Géocaptcha scripts did not load')),
+    SCRIPTS_LOAD_TIMEOUT_MS,
+  );
   lib.onerror = () => fail(new Error('Géocaptcha lib.js failed to load'));
   lib.onload = () => {
+    if (failed) {
+      return;
+    }
     captchaScript = Array.from(document.scripts).find((script) =>
       script.src.startsWith(`${GEOCAPTCHA_API}/captcha`),
     );
@@ -145,7 +165,8 @@ function loadLibrary({
     let opened = false;
     let openTimer: ReturnType<typeof setTimeout> | undefined;
     captchaScript.addEventListener('load', () => {
-      if (!opened) {
+      clearTimeout(loadTimer);
+      if (!opened && !failed) {
         openTimer = setTimeout(
           () => fail(new Error('Géocaptcha window did not open')),
           WINDOW_OPEN_TIMEOUT_MS,
@@ -157,6 +178,7 @@ function loadLibrary({
       options,
       onOpened: () => {
         opened = true;
+        clearTimeout(loadTimer);
         clearTimeout(openTimer);
       },
     });

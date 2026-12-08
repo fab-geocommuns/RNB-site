@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
 
 const CAPTCHA_SCRIPT_SRC = 'https://geocaptcha.ign.fr/api/v1/captcha-dsfr.js';
+const SCRIPTS_LOAD_DEADLINE_MS = 60_000;
 
 type FakeScript = {
   src: string;
@@ -133,6 +134,73 @@ describe('solveCaptcha', () => {
     expect(scripts[2]).not.toBe(lib);
   });
 
+  describe('quand un script ne répond pas', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('signale et renvoie UNAVAILABLE quand lib.js reste sans réponse, puis ignore sa réponse tardive', async () => {
+      const { document, scripts, window } = stubBrowser();
+      const { solveCaptcha, CaptchaStatus, Sentry } = await loadModule();
+      let result: unknown;
+      void solveCaptcha().then((value) => (result = value));
+      const [lib] = scripts;
+
+      await vi.advanceTimersByTimeAsync(SCRIPTS_LOAD_DEADLINE_MS - 1);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(result).toEqual({ status: CaptchaStatus.UNAVAILABLE });
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+      expect(lib.remove).toHaveBeenCalled();
+
+      const retry = solveCaptcha();
+      expect(scripts).toHaveLength(2);
+      // lib.js of the first attempt runs late: no window for its options, and
+      // its events leave the retry alone.
+      const lateGeoCaptcha = { captchas: [] as unknown[], launch: vi.fn() };
+      window.geoCaptcha = lateGeoCaptcha;
+      scripts.push(fakeScript(CAPTCHA_SCRIPT_SRC));
+      lib.onload!();
+      lib.onerror!();
+
+      expect(lateGeoCaptcha.captchas).toHaveLength(0);
+      expect(document.addEventListener).not.toHaveBeenCalled();
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+      expect(solveCaptcha()).toBe(retry);
+      expect(scripts).toHaveLength(3);
+    });
+
+    it('signale et renvoie UNAVAILABLE quand le script du captcha reste sans réponse', async () => {
+      const { document, scripts, window } = stubBrowser();
+      const { solveCaptcha, CaptchaStatus, Sentry } = await loadModule();
+      let result: unknown;
+      void solveCaptcha().then((value) => (result = value));
+      const [lib] = scripts;
+      const captchaScript = fakeScript(CAPTCHA_SCRIPT_SRC);
+      scripts.push(captchaScript);
+      window.geoCaptcha = { captchas: [], launch: vi.fn() };
+      lib.onload!();
+
+      await vi.advanceTimersByTimeAsync(SCRIPTS_LOAD_DEADLINE_MS);
+
+      expect(result).toEqual({ status: CaptchaStatus.UNAVAILABLE });
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+      expect(lib.remove).toHaveBeenCalled();
+      expect(captchaScript.remove).toHaveBeenCalled();
+      expect(window.geoCaptcha).toBeUndefined();
+      const [, onKeydown] = document.addEventListener.mock.calls[0];
+      expect(document.removeEventListener).toHaveBeenCalledWith(
+        'keydown',
+        onKeydown,
+      );
+    });
+  });
+
   describe('quand le script du captcha a été exécuté', () => {
     const IGN_DELAY_MS = 10_000;
 
@@ -159,7 +227,7 @@ describe('solveCaptcha', () => {
       browser.window.geoCaptcha = geoCaptcha;
       lib.onload!();
       // A slow download of the captcha script is not a failure.
-      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      await vi.advanceTimersByTimeAsync(SCRIPTS_LOAD_DEADLINE_MS - 1);
       expect(result).toBeUndefined();
       const [, onLoad] = captchaScript.addEventListener.mock.calls.find(
         ([type]) => type === 'load',
