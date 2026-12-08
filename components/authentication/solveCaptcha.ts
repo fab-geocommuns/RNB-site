@@ -158,7 +158,9 @@ function loadLibrary({
       }
       return;
     }
-    captchaScript = Array.from(document.scripts).find((script) =>
+    // lib.js adds its captcha script while running, just before this event:
+    // an earlier one is left by an expired attempt whose lib.js ran late.
+    captchaScript = Array.from(document.scripts).findLast((script) =>
       script.src.startsWith(`${GEOCAPTCHA_API}/captcha`),
     );
     const geoCaptcha = window.geoCaptcha;

@@ -239,6 +239,39 @@ describe('solveCaptcha', () => {
       }
     });
 
+    it("ignore l'échec du script du captcha laissé par un essai expiré", async () => {
+      const { scripts, window } = stubBrowser();
+      const { solveCaptcha, Sentry } = await loadModule();
+      void solveCaptcha();
+      const [expiredLib] = scripts;
+      await vi.advanceTimersByTimeAsync(SCRIPTS_LOAD_DEADLINE_MS);
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+      // lib.js of the expired attempt runs before the retry starts.
+      window.geoCaptcha = { captchas: [], launch: vi.fn() };
+      const expiredCaptchaScript = fakeScript(CAPTCHA_SCRIPT_SRC);
+      scripts.push(expiredCaptchaScript);
+      expiredLib.onload!();
+
+      let result: unknown;
+      void solveCaptcha().then((value) => (result = value));
+      const lib = scripts[scripts.length - 1];
+      const captchaScript = fakeScript(CAPTCHA_SCRIPT_SRC);
+      scripts.push(captchaScript);
+      window.geoCaptcha = { captchas: [], launch: vi.fn() };
+      lib.onload!();
+      expiredCaptchaScript.addEventListener.mock.calls
+        .filter(([type]) => type === 'error')
+        .forEach(([, onError]) => onError());
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(result).toBeUndefined();
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+      expect(captchaScript.addEventListener).toHaveBeenCalledWith(
+        'error',
+        expect.any(Function),
+      );
+    });
+
     it('signale et renvoie UNAVAILABLE quand le script du captcha reste sans réponse', async () => {
       const { document, scripts, window } = stubBrowser();
       const { solveCaptcha, CaptchaStatus, Sentry } = await loadModule();
