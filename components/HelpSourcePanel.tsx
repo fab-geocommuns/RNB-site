@@ -1,7 +1,6 @@
 'use client';
 
 import styles from '@/styles/welcomePanel.module.scss';
-import { fr } from '@codegouvfr/react-dsfr';
 import { useEffect, useState } from 'react';
 import React from 'react';
 import useQueryParamState from '@/utils/useQueryParamState';
@@ -64,8 +63,8 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         content: (
           <>
             <p>
-              Le bouton <b>« Modifier le RNB »</b>, en haut de la page, vous
-              permet de corriger les bâtiments de votre copropriété :
+              Avec le bouton <b>« Modifier le RNB »</b> en haut de la page, vous
+              pouvez :
             </p>
             <ul>
               <li>créer un bâtiment nouvellement construit</li>
@@ -116,8 +115,8 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         content: (
           <>
             <p>
-              Le bouton <b>« Modifier le RNB »</b>, en haut de la page, vous
-              permet de corriger les bâtiments de votre parc :
+              Avec le bouton <b>« Modifier le RNB »</b> en haut de la page, vous
+              pouvez :
             </p>
             <ul>
               <li>créer un bâtiment nouvellement construit</li>
@@ -168,8 +167,8 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         content: (
           <>
             <p>
-              Le bouton <b>« Modifier le RNB »</b>, en haut de la page, vous
-              permet de corriger les bâtiments de votre parc :
+              Avec le bouton <b>« Modifier le RNB »</b> en haut de la page, vous
+              pouvez :
             </p>
             <ul>
               <li>créer un bâtiment nouvellement construit</li>
@@ -192,7 +191,7 @@ export const HELP_VARIATIONS: HelpVariation[] = [
 function HelpLinks() {
   return (
     <>
-      <h2 className={fr.cx('fr-h6', 'fr-mb-1w')}>Pour vous aider</h2>
+      <h2 className={styles.sectionTitle}>Pour vous aider</h2>
       <ul>
         <li>
           <a
@@ -223,7 +222,7 @@ function HelpLinks() {
 function NextSteps({ first }: { first: string }) {
   return (
     <div className={styles.connexionBlock}>
-      <h2 className={fr.cx('fr-h6')}>Prochaines étapes</h2>
+      <h2 className={styles.sectionTitle}>Prochaines étapes</h2>
       <ol>
         <li>{first}</li>
         <li>
@@ -392,7 +391,7 @@ export default function HelpSourcePanel({
       >
         <div className="fr-container fr-container--fluid fr-container-md">
           <div className="fr-grid-row fr-grid-row--center">
-            <div className="fr-col-12 fr-col-md-8 fr-col-lg-6">
+            <div className="fr-col-12 fr-col-md-10 fr-col-lg-8">
               <HelpSourceModalBody
                 slides={variation.slides}
                 currentPage={currentPage}

@@ -23,10 +23,18 @@
     background: #e7edff;
   }
 }
+// Section headings inside the modal: kept at body size so the last slide fits
+// without scrolling on a ~800px-high screen.
+.sectionTitle {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  margin: 0 0 0.5rem;
+}
+
 .connexionBlock {
   display: block;
   margin-top: 1rem;
-  padding: 20px 24px;
+  padding: 16px 24px;
   background: #e7edff;
   border-radius: 6px;
   // Bleu France on #e7edff: 12.7:1, above the 4.5:1 WCAG AA needs for body
@@ -36,7 +44,7 @@
   text-decoration: none;
 
   h2 {
-    margin: 0 0 12px;
+    margin-bottom: 12px;
     color: inherit;
   }
 
