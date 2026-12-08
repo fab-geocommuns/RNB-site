@@ -7,7 +7,9 @@ import Input from '@codegouvfr/react-dsfr/Input';
 import { TagProps } from '@codegouvfr/react-dsfr/Tag';
 import TagsGroup from '@codegouvfr/react-dsfr/TagsGroup';
 import { ComponentProps, useRef, useState } from 'react';
-import Captcha from '@/components/authentication/Captcha';
+import AltchaCaptcha, {
+  SITE_CHALLENGE_URL,
+} from '@/components/captcha/AltchaCaptcha';
 import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
 import {
   AdsAccessRequestErrors,
@@ -32,8 +34,8 @@ export default function AdsAccessRequestForm() {
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [captchaSolution, setCaptchaSolution] = useState<string | null>(null);
-  // The captcha is mounted when the user engages with the form. A solution is
-  // single-use: the key remounts it after each call to the server.
+  // The captcha is mounted when the user engages with the form. The key
+  // remounts it after each call so that every submit solves a fresh challenge.
   const [captchaMounted, setCaptchaMounted] = useState(false);
   const [captchaKey, setCaptchaKey] = useState(0);
 
@@ -212,7 +214,11 @@ export default function AdsAccessRequestForm() {
       />
       {captchaEnabled && captchaMounted && (
         <div className={fr.cx('fr-mb-3w')}>
-          <Captcha key={captchaKey} onSolved={setCaptchaSolution} />
+          <AltchaCaptcha
+            key={captchaKey}
+            challengeUrl={SITE_CHALLENGE_URL}
+            onChange={setCaptchaSolution}
+          />
         </div>
       )}
       <Button
