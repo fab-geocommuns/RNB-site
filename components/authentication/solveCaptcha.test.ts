@@ -175,6 +175,70 @@ describe('solveCaptcha', () => {
       expect(scripts).toHaveLength(3);
     });
 
+    it("rouvre la fenêtre avec le captcha déjà lancé quand lib.js d'un essai expiré arrive après coup", async () => {
+      const { scripts, window } = stubBrowser();
+      const { solveCaptcha, CaptchaStatus } = await loadModule();
+      void solveCaptcha();
+      const [expiredLib] = scripts;
+      await vi.advanceTimersByTimeAsync(SCRIPTS_LOAD_DEADLINE_MS);
+
+      const retry = solveCaptcha();
+      const [, lib] = scripts;
+      scripts.push(fakeScript(CAPTCHA_SCRIPT_SRC));
+      const geoCaptcha = {
+        captchas: [] as { cancel: () => void }[],
+        launch: vi.fn(),
+      };
+      window.geoCaptcha = geoCaptcha;
+      lib.onload!();
+      // What IGN's captcha script does: replace launch, then replay the queue.
+      const ignLaunch = vi.fn();
+      geoCaptcha.launch = ignLaunch;
+      const [options] = geoCaptcha.captchas;
+      geoCaptcha.launch(options as never);
+
+      // lib.js of the expired attempt runs: it replaces window.geoCaptcha.
+      const lateGeoCaptcha = { captchas: [] as unknown[], launch: vi.fn() };
+      window.geoCaptcha = lateGeoCaptcha;
+      scripts.push(fakeScript(CAPTCHA_SCRIPT_SRC));
+      expiredLib.onload!();
+      options.cancel();
+      expect(await retry).toEqual({ status: CaptchaStatus.CANCELLED });
+
+      void solveCaptcha();
+      expect(ignLaunch).toHaveBeenCalledTimes(2);
+      expect(lateGeoCaptcha.launch).not.toHaveBeenCalled();
+    });
+
+    it("garde l'instance de l'essai en cours quand lib.js d'un essai expiré s'exécute juste après la sienne", async () => {
+      const { scripts, window } = stubBrowser();
+      const { solveCaptcha } = await loadModule();
+      void solveCaptcha();
+      const [expiredLib] = scripts;
+      await vi.advanceTimersByTimeAsync(SCRIPTS_LOAD_DEADLINE_MS);
+
+      void solveCaptcha();
+      const [, lib] = scripts;
+      // One response serves both lib.js: the retry's runs, then the expired one.
+      scripts.push(fakeScript(CAPTCHA_SCRIPT_SRC));
+      const geoCaptcha = { captchas: [] as unknown[], launch: vi.fn() };
+      window.geoCaptcha = geoCaptcha;
+      lib.onload!();
+      window.geoCaptcha = { captchas: [], launch: vi.fn() };
+      scripts.push(fakeScript(CAPTCHA_SCRIPT_SRC));
+      expiredLib.onload!();
+      expect(window.geoCaptcha).toBe(geoCaptcha);
+
+      // Each captcha script binds to window.geoCaptcha and replays its queue.
+      const ignLaunch = vi.fn();
+      for (const captchaScriptRun of [1, 2]) {
+        const instance = window.geoCaptcha as typeof geoCaptcha;
+        instance.launch = ignLaunch;
+        instance.captchas.forEach((queued) => instance.launch(queued));
+        expect(ignLaunch, `run ${captchaScriptRun}`).toHaveBeenCalledTimes(1);
+      }
+    });
+
     it('signale et renvoie UNAVAILABLE quand le script du captcha reste sans réponse', async () => {
       const { document, scripts, window } = stubBrowser();
       const { solveCaptcha, CaptchaStatus, Sentry } = await loadModule();

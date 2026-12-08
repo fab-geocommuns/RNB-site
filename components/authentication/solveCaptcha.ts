@@ -48,6 +48,9 @@ enum LibState {
 
 let libState = LibState.IDLE;
 let inFlight: Promise<CaptchaResult> | null = null;
+// lib.js replaces window.geoCaptcha each time it runs, a late one included, and
+// each captcha script binds to the value it finds: keep the attempt's own one.
+let geoCaptchaInUse: GeoCaptcha | undefined;
 
 export function solveCaptcha(): Promise<CaptchaResult> {
   if (process.env.NEXT_PUBLIC_ENABLE_CAPTCHA !== 'true') {
@@ -71,9 +74,9 @@ export function solveCaptcha(): Promise<CaptchaResult> {
       },
     };
 
-    if (libState === LibState.READY && window.geoCaptcha) {
+    if (libState === LibState.READY && geoCaptchaInUse) {
       isolateTabKey();
-      window.geoCaptcha.launch(options);
+      geoCaptchaInUse.launch(options);
       return;
     }
     libState = LibState.LOADING;
@@ -123,7 +126,7 @@ function loadLibrary({
   lib.async = true;
   let captchaScript: HTMLScriptElement | undefined;
   // A removed script still runs once downloaded: its late events must neither
-  // open a window for a settled attempt nor reset the next one.
+  // open a window for a settled attempt nor reset or replace the next one.
   let failed = false;
 
   const fail = (error: Error) => {
@@ -136,6 +139,7 @@ function loadLibrary({
     captchaScript?.remove();
     releaseTabKey();
     delete window.geoCaptcha;
+    geoCaptchaInUse = undefined;
     libState = LibState.IDLE;
     inFlight = null;
     Sentry.captureException(error);
@@ -149,15 +153,20 @@ function loadLibrary({
   lib.onerror = () => fail(new Error('Géocaptcha lib.js failed to load'));
   lib.onload = () => {
     if (failed) {
+      if (geoCaptchaInUse) {
+        window.geoCaptcha = geoCaptchaInUse;
+      }
       return;
     }
     captchaScript = Array.from(document.scripts).find((script) =>
       script.src.startsWith(`${GEOCAPTCHA_API}/captcha`),
     );
-    if (!captchaScript || !window.geoCaptcha) {
+    const geoCaptcha = window.geoCaptcha;
+    if (!captchaScript || !geoCaptcha) {
       fail(new Error('Géocaptcha lib.js did not add its captcha script'));
       return;
     }
+    geoCaptchaInUse = geoCaptcha;
     captchaScript.addEventListener('error', () =>
       fail(new Error('Géocaptcha captcha script failed to load')),
     );
@@ -174,7 +183,7 @@ function loadLibrary({
       }
     });
     watchOpening({
-      geoCaptcha: window.geoCaptcha,
+      geoCaptcha,
       options,
       onOpened: () => {
         opened = true;
@@ -185,7 +194,7 @@ function loadLibrary({
     // The captcha script replays this queue once ready. Calling launch() before
     // that would queue the options wrapped, and submit would never be called.
     isolateTabKey();
-    window.geoCaptcha.captchas.push(options);
+    geoCaptcha.captchas.push(options);
   };
 
   document.head.appendChild(lib);
@@ -203,12 +212,18 @@ function watchOpening({
   onOpened: () => void;
 }) {
   let launch = geoCaptcha.launch;
+  let opened = false;
   Object.defineProperty(geoCaptcha, 'launch', {
     configurable: true,
     enumerable: true,
     get: () => (launchOptions: LaunchOptions) => {
+      // A late captcha script bound to this instance replays the queue again.
+      if (launchOptions === options && opened) {
+        return;
+      }
       launch.call(geoCaptcha, launchOptions);
       if (launchOptions === options) {
+        opened = true;
         onOpened();
       }
     },
