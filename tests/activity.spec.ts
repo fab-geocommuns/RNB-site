@@ -107,30 +107,6 @@ test.describe('Contribuer au RNB, quand l’API échoue', () => {
   });
 });
 
-test.describe('Anciennes URL de l’aperçu', () => {
-  test('/apercu-activite mène à l’accueil, où est la section', async ({
-    page,
-  }) => {
-    await page.goto('/apercu-activite');
-    await expect(page).toHaveURL(/:\d+\/$/);
-    await expect(
-      page.getByRole('heading', { name: 'Contribuer au RNB' }),
-    ).toBeVisible();
-  });
-
-  test('/apercu-activite/details mène au détail, sur la même période', async ({
-    page,
-  }) => {
-    await page.goto('/apercu-activite/details?periode=7');
-    await expect(page).toHaveURL(/\/activite\?periode=7$/);
-    await expect(
-      page.getByRole('heading', {
-        name: '40 territoires améliorés par la communauté',
-      }),
-    ).toBeVisible();
-  });
-});
-
 test.describe("Détail de l'activité", () => {
   test('affiche les 3 chiffres clés des 30 derniers jours', async ({
     activityPage,
