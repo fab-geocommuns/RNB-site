@@ -9,6 +9,10 @@ export enum CaptchaStatus {
 
 export const VERIFY_ATTEMPTS = 3;
 export const RETRY_DELAY_MS = 1_000;
+// Challenges from the site and from the API expire 5 minutes after they are
+// issued. The solution is renewed a minute earlier, timed from the solve: the
+// widget's own `expired` event follows the browser clock, which can be off.
+export const RENEW_AFTER_MS = 4 * 60_000;
 
 export type AltchaWidget = EventTarget &
   Pick<AltchaWidgetElement, 'verify' | 'getState'>;
@@ -27,10 +31,9 @@ export function startAltchaVerification({
   onPayload: (payload: string | null) => void;
 }): () => void {
   let cancelled = false;
-  let solved = false;
+  let renewal: ReturnType<typeof setTimeout> | undefined;
 
   const runVerification = async () => {
-    solved = false;
     onStatus(CaptchaStatus.PENDING);
     onPayload(null);
     try {
@@ -53,9 +56,9 @@ export function startAltchaVerification({
           return;
         }
         if (result?.payload) {
-          solved = true;
           onStatus(CaptchaStatus.SOLVED);
           onPayload(result.payload);
+          renewal = setTimeout(() => void runVerification(), RENEW_AFTER_MS);
           return;
         }
       }
@@ -72,20 +75,10 @@ export function startAltchaVerification({
     }
   };
 
-  // Re-verifies only a solution already handed to the form: with a client
-  // clock ahead of the server, the widget also fires `expired` during every
-  // verification, and re-verifying then would loop.
-  const handleExpired = () => {
-    if (solved) {
-      void runVerification();
-    }
-  };
-
-  element.addEventListener('expired', handleExpired);
   void runVerification();
   return () => {
     cancelled = true;
-    element.removeEventListener('expired', handleExpired);
+    clearTimeout(renewal);
   };
 }
 

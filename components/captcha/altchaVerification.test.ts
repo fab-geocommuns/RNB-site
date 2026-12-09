@@ -6,6 +6,7 @@ vi.mock('@sentry/nextjs', () => ({ captureException }));
 import {
   AltchaWidget,
   CaptchaStatus,
+  RENEW_AFTER_MS,
   RETRY_DELAY_MS,
   startAltchaVerification,
   VERIFY_ATTEMPTS,
@@ -156,16 +157,17 @@ describe('startAltchaVerification', () => {
     ]);
   });
 
-  it('renouvelle la solution quand le défi expire après la réussite', async () => {
+  it('renouvelle la solution avant que le défi expire', async () => {
     const { element, methods } = fakeWidget();
     methods.verify
       .mockResolvedValueOnce({ payload: 'first' })
       .mockResolvedValueOnce({ payload: 'second' });
 
     const { onStatus, onPayload } = start({ element });
-    await vi.advanceTimersByTimeAsync(0);
-    element.dispatchEvent(new Event('expired'));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(RENEW_AFTER_MS - 1);
+    expect(methods.verify).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
 
     expect(methods.verify).toHaveBeenCalledTimes(2);
     expect(payloads(onPayload)).toEqual([null, 'first', null, 'second']);
@@ -177,22 +179,38 @@ describe('startAltchaVerification', () => {
     ]);
   });
 
-  it('ignore une expiration pendant la vérification en cours', async () => {
+  // With a browser clock minutes ahead, the widget fires `expired` while it
+  // solves and never again.
+  it("renouvelle la solution même quand le widget signale l'expiration pendant le calcul", async () => {
     const { element, methods } = fakeWidget();
     const verification = deferred<{ payload: string }>();
-    methods.verify.mockReturnValue(verification.promise);
+    methods.verify
+      .mockReturnValueOnce(verification.promise)
+      .mockResolvedValueOnce({ payload: 'second' });
 
-    const { onStatus } = start({ element });
+    const { onPayload } = start({ element });
     await vi.advanceTimersByTimeAsync(0);
     element.dispatchEvent(new Event('expired'));
-    verification.resolve({ payload: 'payload' });
+    verification.resolve({ payload: 'first' });
     await vi.advanceTimersByTimeAsync(0);
+    expect(methods.verify).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(RENEW_AFTER_MS);
+
+    expect(methods.verify).toHaveBeenCalledTimes(2);
+    expect(payloads(onPayload)).toEqual([null, 'first', null, 'second']);
+  });
+
+  it('ne renouvelle plus la solution une fois arrêtée', async () => {
+    const { element, methods } = fakeWidget();
+    methods.verify.mockResolvedValue({ payload: 'payload' });
+
+    const { dispose } = start({ element });
+    await vi.advanceTimersByTimeAsync(0);
+    dispose();
+    await vi.advanceTimersByTimeAsync(RENEW_AFTER_MS * 2);
 
     expect(methods.verify).toHaveBeenCalledTimes(1);
-    expect(statuses(onStatus)).toEqual([
-      CaptchaStatus.PENDING,
-      CaptchaStatus.SOLVED,
-    ]);
   });
 
   it('ne rappelle plus le formulaire une fois arrêtée', async () => {
@@ -204,9 +222,7 @@ describe('startAltchaVerification', () => {
     await vi.advanceTimersByTimeAsync(0);
     dispose();
     verification.resolve({ payload: 'payload' });
-    await vi.advanceTimersByTimeAsync(0);
-    element.dispatchEvent(new Event('expired'));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(RENEW_AFTER_MS);
 
     expect(statuses(onStatus)).toEqual([CaptchaStatus.PENDING]);
     expect(payloads(onPayload)).toEqual([null]);
