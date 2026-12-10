@@ -19,6 +19,9 @@ const HISTORY = JSON.parse(
   readFileSync(new URL('../fixtures/data/history.json', import.meta.url)),
 );
 
+// GET /auth/mfa/status/ answers, per token, set through POST /__mfa-status
+const mfaStatusSetByTests = new Map();
+
 const PORT = Number(process.env.MOCK_SERVER_PORT || 8001);
 const HOST = process.env.MOCK_SERVER_HOST || '127.0.0.1';
 console.log(`[mock-server] starting on ${HOST}:${PORT} (pid=${process.pid})`);
@@ -31,26 +34,33 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
-// « Participer au RNB » section (/apercu-activite). Chosen to show the edge
-// cases: no new organization (no delta), a 1-row ranking (its card is hidden)
+// « Participer au RNB » section (/apercu-activite) and its details page.
+// Chosen to show the edge cases: no new organization over 7 days (no delta), a
+// 1-row ranking (its card is hidden), an organization with a short name (the
+// full name in a tooltip) or without
 const gironde = { code: '33', name: 'Gironde' };
 const CONTRIBUTION_SUMMARY = {
   updated_at: '2026-10-15T14:10:00+02:00',
   window_days: 30,
   cities: { total: 1248, new: 12 },
-  organizations: { total: 86, new: 0 },
-  building_changes: { total: 4310, contributions: 520 },
+  organizations: { total: 86, new: 5 },
+  contributions: { total: 520 },
   top: {
     users: [
       {
         username: 'contributrice_test',
         organization: 'Mairie Test',
+        organization_short_name: null,
         count: 800,
       },
     ],
     organizations: [
-      { name: 'Commune de Talence', count: 42 },
-      { name: 'Syndicat SIG', count: 18 },
+      { name: 'Commune de Talence', short_name: null, count: 42 },
+      {
+        name: 'Syndicat intercommunal SIG',
+        short_name: 'Syndicat SIG',
+        count: 18,
+      },
     ],
     cities: [
       {
@@ -83,6 +93,17 @@ const server = createServer((req, res) => {
   if (path === '/__health') {
     return json(res, 200, { ok: true });
   }
+  // Lets a test change the MFA status of its own token, as another session would
+  if (method === 'POST' && path === '/__mfa-status') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const { accessToken, configured } = JSON.parse(raw || '{}');
+      mfaStatusSetByTests.set(`Token ${accessToken}`, configured);
+      json(res, 200, {});
+    });
+    return;
+  }
 
   // RNB API
   if (method === 'GET' && path === '/api/alpha/diffusion_databases') {
@@ -107,6 +128,8 @@ const server = createServer((req, res) => {
         ...CONTRIBUTION_SUMMARY,
         window_days: 7,
         cities: { total: 40, new: 3 },
+        organizations: { total: 20, new: 0 },
+        contributions: { total: 140 },
         top: {
           ...CONTRIBUTION_SUMMARY.top,
           cities: CONTRIBUTION_SUMMARY.top.cities.map((c) => ({
@@ -121,12 +144,46 @@ const server = createServer((req, res) => {
         window_days: null,
         cities: { total: 17126, new: 17126 },
         organizations: { total: 200, new: 200 },
-        building_changes: { total: 4236167, contributions: 888625 },
+        contributions: { total: 888625 },
         newcomers: { users: [{ username: 'derniere_arrivee' }] },
       },
     };
     return json(res, 200, {
       summaries: [summaries[7], summaries[30], summaries.all],
+    });
+  }
+  if (method === 'GET' && path === '/api/alpha/contributions/rankings/') {
+    // the full lists: more contributors than the top of the summary over 30
+    // days, the cities capped at 100 over the whole period
+    const { users, organizations, cities } = CONTRIBUTION_SUMMARY.top;
+    const period = (window_days, rankings) => ({
+      updated_at: CONTRIBUTION_SUMMARY.updated_at,
+      window_days,
+      since: window_days === null ? null : '2026-09-15T14:10:00+02:00',
+      users,
+      organizations,
+      cities,
+      ...rankings,
+    });
+    const moreUsers = Array.from({ length: 11 }, (_, i) => ({
+      username: `contributeur_${i + 1}`,
+      organization: null,
+      count: 11 - i,
+    }));
+    const manyCities = Array.from({ length: 100 }, (_, i) => ({
+      insee_code: String(33001 + i),
+      name: `Commune ${i + 1}`,
+      department: gironde,
+      count: 100 - i,
+    }));
+    return json(res, 200, {
+      rankings: [
+        period(7, {
+          cities: cities.map((c) => ({ ...c, count: 1 })),
+        }),
+        period(30, { users: [...users, ...moreUsers] }),
+        period(null, { cities: manyCities }),
+      ],
     });
   }
   if (method === 'GET' && path.startsWith('/api/alpha/buildings/')) {
@@ -157,6 +214,23 @@ const server = createServer((req, res) => {
           groups: ['Contributors', 'Admins'],
         });
       }
+      // Login codes returned by /auth/mfa/confirm/ (cf. tests/login-mfa.spec.ts)
+      if (code === 'code-enrolement') {
+        return json(res, 200, {
+          id: 7,
+          token: 'jeton-enrole',
+          username: 'enrole',
+          groups: ['Contributors'],
+        });
+      }
+      if (code === 'code-enrolement-suggere') {
+        return json(res, 200, {
+          id: 12,
+          token: 'jeton-renouvele',
+          username: 'enrolement-suggere',
+          groups: ['Contributors'],
+        });
+      }
       json(res, 400, { error: 'invalid_code' });
     });
     return;
@@ -172,8 +246,100 @@ const server = createServer((req, res) => {
     });
     return res.end();
   }
+  // Login from next-auth `authorize` (cf. tests/login-mfa.spec.ts): the
+  // outcome depends on the account, the code is checked for `mfa@exemple.fr`
+  // (`429429` hits the rate limit, `500500` a server error).
+  if (method === 'POST' && path === '/api/alpha/login/') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}');
+      const { username, password, otp } = body;
+      const user = {
+        id: 12,
+        token: 'jeton-connexion',
+        username: String(username).split('@')[0],
+        groups: ['Contributors'],
+      };
+      const mfaError = ({ error, detail }) => json(res, 401, { error, detail });
+      const throttled = () =>
+        json(res, 429, {
+          detail: 'Requête limitée. Expected available in 60 seconds.',
+        });
+      // Only the login fields reach the API, not next-auth's own ones
+      const onlyLoginFields = Object.keys(body).every((field) =>
+        ['username', 'password', 'otp'].includes(field),
+      );
+
+      if (password === 'mot-de-passe' && onlyLoginFields) {
+        if (username === 'trop-de-tentatives@exemple.fr') return throttled();
+        if (username === 'sans-mfa@exemple.fr') return json(res, 200, user);
+        if (username === 'enrolement-suggere@exemple.fr') {
+          return json(res, 200, { ...user, mfa_setup_suggested: true });
+        }
+        // Suggested enrollment, answered without a username
+        if (/^sans-nom-\w+@exemple\.fr$/.test(username)) {
+          const { username: _, ...userWithoutName } = user;
+          return json(res, 200, {
+            ...userWithoutName,
+            mfa_setup_suggested: true,
+          });
+        }
+        if (username === 'enrolement-obligatoire@exemple.fr') {
+          return mfaError({
+            error: 'mfa_setup_required',
+            detail:
+              "Configurez une application d'authentification pour vous connecter.",
+          });
+        }
+        if (username === 'mfa@exemple.fr') {
+          if (!otp) {
+            return mfaError({
+              error: 'mfa_required',
+              detail: "Code d'authentification requis.",
+            });
+          }
+          if (otp === '123456' || otp === 'k3m7qz2a') {
+            return json(res, 200, user);
+          }
+          if (otp === '429429') return throttled();
+          if (otp === '500500') return json(res, 500, { detail: 'Erreur' });
+          return mfaError({
+            error: 'mfa_invalid',
+            detail:
+              "Code d'authentification invalide ou expiré. Patientez quelques secondes avant de réessayer.",
+          });
+        }
+      }
+      json(res, 400, {
+        non_field_errors: [
+          "Impossible de se connecter avec les informations d'identification fournies.",
+        ],
+      });
+    });
+    return;
+  }
   if (method === 'GET' && path === '/api/alpha/notifications/preferences/') {
     return json(res, 200, { subscribed: true });
+  }
+  // Server-side read of /mon-compte/securite (cf. tests/mfa-security.spec.ts):
+  // `jeton-enrole` is the token of an account that has just activated it,
+  // `jeton-etat-illisible` gets a body without the flag
+  if (method === 'GET' && path === '/api/alpha/auth/mfa/status/') {
+    if (req.headers.authorization === 'Token jeton-etat-illisible') {
+      return json(res, 200, {});
+    }
+    const configured =
+      mfaStatusSetByTests.get(req.headers.authorization) ??
+      {
+        'Token jeton-mfa': true,
+        'Token jeton-enrole': true,
+        'Token jeton-sans-application': false,
+      }[req.headers.authorization];
+    if (configured === undefined) {
+      return json(res, 401, { detail: 'Token invalide.' });
+    }
+    return json(res, 200, { configured });
   }
 
   // Ghost CMS — only used at SSR for the home page. The Ghost client hits
