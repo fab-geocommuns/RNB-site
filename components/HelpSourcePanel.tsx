@@ -83,11 +83,12 @@ export const HELP_VARIATIONS: HelpVariation[] = [
   },
   {
     from: 'PrioReno',
-    triggerLabel: 'Aide pour les bailleurs sociaux venant de PrioRéno LS',
+    triggerLabel:
+      'Aide pour les bailleurs sociaux venant de PrioRéno Logement Social',
     referrer: 'banquedesterritoires.fr',
     slides: [
       {
-        title: 'Bailleur social, vous venez de PrioRéno LS',
+        title: 'Bailleur social, vous venez de PrioRéno Logement Social',
         content: (
           <>
             <p>
@@ -97,8 +98,8 @@ export const HELP_VARIATIONS: HelpVariation[] = [
 
             <p>
               <b>
-                Les bâtiments présentés dans PrioRéno LS sont directement issus
-                du RNB.
+                Les bâtiments présentés dans PrioRéno Logement Social sont
+                directement issus du RNB.
               </b>
             </p>
 
