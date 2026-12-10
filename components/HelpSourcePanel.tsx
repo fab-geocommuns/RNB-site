@@ -31,12 +31,11 @@ export interface HelpVariation {
 export const HELP_VARIATIONS: HelpVariation[] = [
   {
     from: 'RNC',
-    triggerLabel: 'Aide pour les représentants de copropriété',
+    triggerLabel: 'Aide pour les copropriétés venant du RNC',
     referrer: 'registre-coproprietes.gouv.fr',
     slides: [
       {
-        title:
-          'Représentant d’une copropriété, vous venez du Registre National des Copropriétés',
+        title: 'Vous venez du Registre National des Copropriétés',
         content: (
           <>
             <p>
@@ -60,12 +59,12 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         ),
       },
       {
-        title: 'Comment modifier des bâtiments dans le RNB',
+        title: 'Comment modifier des bâtiments',
         content: (
           <>
             <p>
-              La fonction <b>« Éditer le RNB »</b> vous permet de mettre au
-              propre votre copropriété :
+              Avec le bouton <b>« Éditer le RNB »</b> en haut de la page, vous
+              pouvez :
             </p>
             <ul>
               <li>créer un bâtiment nouvellement construit</li>
@@ -74,29 +73,9 @@ export const HELP_VARIATIONS: HelpVariation[] = [
               <li>corriger la forme ou la position d’un bâtiment</li>
             </ul>
 
-            <p>
-              👉 Consultez le{' '}
-              <a
-                href="https://rnb-fr.gitbook.io/documentation/guides/editer-le-rnb-dans-les-regles-de-lart"
-                target="_blank"
-              >
-                guide d’édition
-              </a>{' '}
-              et la{' '}
-              <a href="https://rnb.beta.gouv.fr/definition" target="_blank">
-                définition du bâtiment
-              </a>
-            </p>
+            <HelpLinks />
 
-            <div className={styles.connexionBlock}>
-              <p>Prochaines étapes</p>
-              <ol>
-                <li>Vérifier les bâtiments de ma copropriété</li>
-                <li>
-                  En cas d’erreur : créer un compte RNB et corriger les erreurs
-                </li>
-              </ol>
-            </div>
+            <NextSteps first="Vérifier les bâtiments de ma copropriété" />
           </>
         ),
       },
@@ -132,12 +111,12 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         ),
       },
       {
-        title: 'Comment modifier des bâtiments dans le RNB',
+        title: 'Comment modifier des bâtiments',
         content: (
           <>
             <p>
-              La fonction <b>« Éditer le RNB »</b> vous permet de mettre au
-              propre votre parc :
+              Avec le bouton <b>« Éditer le RNB »</b> en haut de la page, vous
+              pouvez :
             </p>
             <ul>
               <li>créer un bâtiment nouvellement construit</li>
@@ -146,29 +125,9 @@ export const HELP_VARIATIONS: HelpVariation[] = [
               <li>corriger la forme ou la position d’un bâtiment</li>
             </ul>
 
-            <p>
-              👉 Consultez le{' '}
-              <a
-                href="https://rnb-fr.gitbook.io/documentation/guides/editer-le-rnb-dans-les-regles-de-lart"
-                target="_blank"
-              >
-                guide d’édition
-              </a>{' '}
-              et la{' '}
-              <a href="https://rnb.beta.gouv.fr/definition" target="_blank">
-                définition du bâtiment
-              </a>
-            </p>
+            <HelpLinks />
 
-            <div className={styles.connexionBlock}>
-              <p>Prochaines étapes</p>
-              <ol>
-                <li>Vérifier les bâtiments de mon parc</li>
-                <li>
-                  En cas d’erreur : créer un compte RNB et corriger les erreurs
-                </li>
-              </ol>
-            </div>
+            <NextSteps first="Vérifier les bâtiments de mon parc" />
           </>
         ),
       },
@@ -204,12 +163,12 @@ export const HELP_VARIATIONS: HelpVariation[] = [
         ),
       },
       {
-        title: 'Comment modifier des bâtiments dans le RNB',
+        title: 'Comment modifier des bâtiments',
         content: (
           <>
             <p>
-              La fonction <b>« Éditer le RNB »</b> vous permet de mettre au
-              propre votre parc :
+              Avec le bouton <b>« Éditer le RNB »</b> en haut de la page, vous
+              pouvez :
             </p>
             <ul>
               <li>créer un bâtiment nouvellement construit</li>
@@ -218,35 +177,62 @@ export const HELP_VARIATIONS: HelpVariation[] = [
               <li>corriger la forme ou la position d’un bâtiment</li>
             </ul>
 
-            <p>
-              👉 Consultez le{' '}
-              <a
-                href="https://rnb-fr.gitbook.io/documentation/guides/editer-le-rnb-dans-les-regles-de-lart"
-                target="_blank"
-              >
-                guide d’édition
-              </a>{' '}
-              et la{' '}
-              <a href="https://rnb.beta.gouv.fr/definition" target="_blank">
-                définition du bâtiment
-              </a>
-            </p>
+            <HelpLinks />
 
-            <div className={styles.connexionBlock}>
-              <p>Prochaines étapes</p>
-              <ol>
-                <li>Vérifier les bâtiments de mon parc</li>
-                <li>
-                  En cas d’erreur : créer un compte RNB et corriger les erreurs
-                </li>
-              </ol>
-            </div>
+            <NextSteps first="Vérifier les bâtiments de mon parc" />
           </>
         ),
       },
     ],
   },
 ];
+
+/** Help links of the last slide, one per line so each reads on its own. */
+function HelpLinks() {
+  return (
+    <>
+      <h2 className={styles.sectionTitle}>Pour vous aider</h2>
+      <ul>
+        <li>
+          <a
+            href="https://rnb-fr.gitbook.io/documentation/guides/editer-le-rnb-dans-les-regles-de-lart"
+            target="_blank"
+            rel="noopener"
+            title="Guide pour éditer les bâtiments - nouvelle fenêtre"
+          >
+            Guide pour éditer les bâtiments
+          </a>
+        </li>
+        <li>
+          <a
+            href="/definition"
+            target="_blank"
+            rel="noopener"
+            title="Ce qui compte comme un bâtiment - nouvelle fenêtre"
+          >
+            Ce qui compte comme un bâtiment
+          </a>
+        </li>
+      </ul>
+    </>
+  );
+}
+
+/** "Next steps" box closing the last slide; `first` is the source-specific step. */
+function NextSteps({ first }: { first: string }) {
+  return (
+    <div className={styles.connexionBlock}>
+      <h2 className={styles.sectionTitle}>Prochaines étapes</h2>
+      <ol>
+        <li>{first}</li>
+        <li>
+          En cas d’erreur : créer un compte sur ce site, puis corriger les
+          bâtiments
+        </li>
+      </ol>
+    </div>
+  );
+}
 
 export function getHelpVariation(
   from: string | undefined,
@@ -403,7 +389,7 @@ export default function HelpSourcePanel({
       >
         <div className="fr-container fr-container--fluid fr-container-md">
           <div className="fr-grid-row fr-grid-row--center">
-            <div className="fr-col-12 fr-col-md-8 fr-col-lg-6">
+            <div className="fr-col-12 fr-col-md-10 fr-col-lg-8">
               <HelpSourceModalBody
                 slides={variation.slides}
                 currentPage={currentPage}
