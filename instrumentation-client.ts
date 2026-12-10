@@ -3,9 +3,11 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from '@sentry/nextjs';
+import { sentryBaseOptions, sentryEnabled } from '@/utils/sentryOptions';
 
 Sentry.init({
-  dsn: 'https://c2aa9d4f229e4165b410251d58c88e00@sentry.incubateur.net/149',
+  // DSN, environment et activation : voir utils/sentryOptions.ts
+  ...sentryBaseOptions,
 
   // Route browser requests through a Next.js rewrite to circumvent ad-blockers.
   // Must match tunnelRoute in next.config.js
@@ -26,7 +28,6 @@ Sentry.init({
 
   // Setting this option to true will print useful information to the console while you're setting up Sentry.
   debug: false,
-  enabled: process.env.NODE_ENV !== 'development',
 });
 
 // Replay (~40 kB gzipped) is fetched from the Sentry CDN once the page is idle.
@@ -37,7 +38,7 @@ function loadReplay() {
     .catch((error) => console.error('Failed to load Sentry Replay:', error));
 }
 
-if (process.env.NODE_ENV !== 'development' && typeof window !== 'undefined') {
+if (sentryEnabled && typeof window !== 'undefined') {
   const scheduleReplay = () =>
     'requestIdleCallback' in window
       ? window.requestIdleCallback(loadReplay, { timeout: 5000 })
