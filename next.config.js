@@ -19,6 +19,8 @@ const nextConfig = {
 
   reactStrictMode: true,
   productionBrowserSourceMaps: true,
+  // Ships raw TSX, which crashes Turbopack unless transpiled like app code.
+  transpilePackages: ['@private-captcha/private-captcha-react'],
   webpack: (config) => {
     config.module.rules.push({
       test: /\.woff2$/,
@@ -46,7 +48,7 @@ module.exports = nextConfig;
 
 // Injected content via Sentry wizard below
 
-const { withSentryConfig } = require('@sentry/nextjs');
+const { withSentryConfig } = require('@sentry/nextjs/config');
 
 module.exports = withSentryConfig(module.exports, {
   // For all available options, see:
