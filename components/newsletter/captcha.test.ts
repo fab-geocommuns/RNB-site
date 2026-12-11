@@ -1,10 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const verify = vi.fn();
-vi.mock('@private-captcha/private-captcha-js', () => ({
-  createClient: () => ({ verify }),
-}));
-
 import {
   captchaMode,
   CaptchaMode,
@@ -12,42 +7,58 @@ import {
   CaptchaCheck,
 } from './captcha';
 
+const TOKEN = 'eyJhbGciOiJkaXIifQ..iv.cipher.tag';
+
 describe('captchaMode', () => {
   it('ignore la vérification quand le captcha est désactivé', () => {
     expect(
-      captchaMode({ enabled: false, hasApiKey: true, hasSitekey: true }),
+      captchaMode({ enabled: false, hasAppId: true, hasApiKey: true }),
     ).toBe(CaptchaMode.SKIP);
   });
 
-  it('vérifie quand le captcha est activé avec clé API et sitekey', () => {
+  it("vérifie quand le captcha est activé avec l'identifiant et la clé", () => {
     expect(
-      captchaMode({ enabled: true, hasApiKey: true, hasSitekey: true }),
+      captchaMode({ enabled: true, hasAppId: true, hasApiKey: true }),
     ).toBe(CaptchaMode.VERIFY);
   });
 
-  it('signale une mauvaise configuration quand la clé API est absente', () => {
+  it("signale une mauvaise configuration quand l'identifiant est absent", () => {
     expect(
-      captchaMode({ enabled: true, hasApiKey: false, hasSitekey: true }),
+      captchaMode({ enabled: true, hasAppId: false, hasApiKey: true }),
     ).toBe(CaptchaMode.MISCONFIGURED);
   });
 
-  it('signale une mauvaise configuration quand la sitekey est absente', () => {
+  it('signale une mauvaise configuration quand la clé est absente', () => {
     expect(
-      captchaMode({ enabled: true, hasApiKey: true, hasSitekey: false }),
+      captchaMode({ enabled: true, hasAppId: true, hasApiKey: false }),
     ).toBe(CaptchaMode.MISCONFIGURED);
   });
 });
 
 describe('checkCaptcha', () => {
+  const fetchMock = vi.fn();
+
+  const answer = ({ status, body }: { status: number; body?: unknown }) =>
+    fetchMock.mockResolvedValue(
+      new Response(
+        body === undefined ? '<html></html>' : JSON.stringify(body),
+        {
+          status,
+        },
+      ),
+    );
+
   beforeEach(() => {
-    verify.mockReset();
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
     vi.stubEnv('NEXT_PUBLIC_ENABLE_CAPTCHA', 'true');
-    vi.stubEnv('PRIVATE_CAPTCHA_API_KEY', 'api-key');
-    vi.stubEnv('NEXT_PUBLIC_PRIVATE_CAPTCHA_SITEKEY', 'sitekey');
+    vi.stubEnv('GEOCAPTCHA_APP_ID', 'app-id');
+    vi.stubEnv('GEOCAPTCHA_API_KEY', 'api-key');
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it('passe sans vérifier quand le captcha est désactivé', async () => {
@@ -55,42 +66,112 @@ describe('checkCaptcha', () => {
     expect(await checkCaptcha({ captchaSolution: null })).toBe(
       CaptchaCheck.PASSED,
     );
-    expect(verify).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('lève une erreur quand le captcha est mal configuré', async () => {
-    vi.stubEnv('PRIVATE_CAPTCHA_API_KEY', '');
-    await expect(checkCaptcha({ captchaSolution: 'abc' })).rejects.toThrow(
-      'Captcha is misconfigured',
-    );
-  });
+  it.each(['GEOCAPTCHA_APP_ID', 'GEOCAPTCHA_API_KEY'])(
+    'lève une erreur quand %s est absente',
+    async (name) => {
+      vi.stubEnv(name, '');
+      await expect(checkCaptcha({ captchaSolution: TOKEN })).rejects.toThrow(
+        'Captcha is misconfigured',
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
-  it('refuse sans appel réseau quand la solution est absente', async () => {
-    expect(await checkCaptcha({ captchaSolution: null })).toBe(
-      CaptchaCheck.REFUSED,
-    );
-    expect(verify).not.toHaveBeenCalled();
-  });
+  it.each([
+    ['absente', null],
+    ['non textuelle', 42],
+    ['vide', ''],
+    ['avec un segment de chemin', '../x'],
+    ['réduite à ..', '..'],
+    ['trop longue', 'a'.repeat(4097)],
+  ])(
+    'refuse sans appel réseau une solution %s',
+    async (_label, captchaSolution) => {
+      expect(
+        await checkCaptcha({ captchaSolution: captchaSolution as string }),
+      ).toBe(CaptchaCheck.REFUSED);
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
-  it("propage l'exception du SDK", async () => {
-    const failure = new Error('network');
-    verify.mockRejectedValue(failure);
-    await expect(checkCaptcha({ captchaSolution: 'abc' })).rejects.toBe(
-      failure,
-    );
-  });
-
-  it('passe quand la solution est valide', async () => {
-    verify.mockResolvedValue({ ok: () => true });
-    expect(await checkCaptcha({ captchaSolution: 'abc' })).toBe(
+  it('passe quand Géocaptcha valide le jeton', async () => {
+    answer({ status: 200, body: { result: true } });
+    expect(await checkCaptcha({ captchaSolution: TOKEN })).toBe(
       CaptchaCheck.PASSED,
     );
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://geocaptcha.ign.fr/api/v1/challenge/${TOKEN}/validation`,
+      expect.objectContaining({
+        headers: { 'x-app-id': 'app-id', 'x-api-key': 'api-key' },
+        redirect: 'error',
+      }),
+    );
   });
 
-  it('refuse quand la solution est invalide', async () => {
-    verify.mockResolvedValue({ ok: () => false });
-    expect(await checkCaptcha({ captchaSolution: 'abc' })).toBe(
+  it('refuse quand Géocaptcha renvoie result false', async () => {
+    answer({ status: 200, body: { result: false } });
+    expect(await checkCaptcha({ captchaSolution: TOKEN })).toBe(
       CaptchaCheck.REFUSED,
+    );
+  });
+
+  it('refuse quand Géocaptcha répond 400', async () => {
+    answer({
+      status: 400,
+      body: { result: false, msg: 'Application unknown' },
+    });
+    expect(await checkCaptcha({ captchaSolution: TOKEN })).toBe(
+      CaptchaCheck.REFUSED,
+    );
+  });
+
+  it('lève une erreur sans le jeton quand Géocaptcha répond 403', async () => {
+    answer({ status: 403 });
+    const error = await checkCaptcha({ captchaSolution: TOKEN }).catch(
+      (e: Error) => e,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(
+      'Géocaptcha validation failed with HTTP 403',
+    );
+    expect((error as Error).message).not.toContain(TOKEN);
+  });
+
+  it('lève une erreur de service quand Géocaptcha répond 200 sans JSON', async () => {
+    answer({ status: 200 });
+    const error = await checkCaptcha({ captchaSolution: TOKEN }).catch(
+      (e: Error) => e,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(
+      'Géocaptcha validation returned a body that is not JSON',
+    );
+  });
+
+  it.each([
+    ['un tableau', []],
+    ['un objet vide', {}],
+    ['null', null],
+    ['un objet sans result', { success: true }],
+    ['un result non booléen', { result: 'true' }],
+  ])(
+    'lève une erreur de service quand Géocaptcha répond 200 avec %s',
+    async (_label, body) => {
+      answer({ status: 200, body });
+      await expect(checkCaptcha({ captchaSolution: TOKEN })).rejects.toThrow(
+        'Géocaptcha validation returned an unexpected body',
+      );
+    },
+  );
+
+  it("propage l'erreur réseau", async () => {
+    const failure = new TypeError('fetch failed');
+    fetchMock.mockRejectedValue(failure);
+    await expect(checkCaptcha({ captchaSolution: TOKEN })).rejects.toBe(
+      failure,
     );
   });
 });

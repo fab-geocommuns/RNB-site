@@ -1,4 +1,4 @@
-import { createClient } from '@private-captcha/private-captcha-js';
+import { GEOCAPTCHA_API } from '@/utils/geoCaptcha';
 
 export enum CaptchaMode {
   VERIFY = 'verify',
@@ -8,19 +8,17 @@ export enum CaptchaMode {
 
 export function captchaMode({
   enabled,
+  hasAppId,
   hasApiKey,
-  hasSitekey,
 }: {
   enabled: boolean;
+  hasAppId: boolean;
   hasApiKey: boolean;
-  hasSitekey: boolean;
 }): CaptchaMode {
   if (!enabled) {
     return CaptchaMode.SKIP;
   }
-  return hasApiKey && hasSitekey
-    ? CaptchaMode.VERIFY
-    : CaptchaMode.MISCONFIGURED;
+  return hasAppId && hasApiKey ? CaptchaMode.VERIFY : CaptchaMode.MISCONFIGURED;
 }
 
 export const CAPTCHA_REFUSED_MESSAGE = 'Vérification anti-robot invalide.';
@@ -30,18 +28,21 @@ export enum CaptchaCheck {
   REFUSED = 'refused',
 }
 
+// JWE compact token; the first character rules out `.` and `..` path segments.
+const TOKEN_FORMAT = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,4095}$/;
+
 export async function checkCaptcha({
   captchaSolution,
 }: {
   captchaSolution: string | null;
 }): Promise<CaptchaCheck> {
-  const apiKey = process.env.PRIVATE_CAPTCHA_API_KEY;
-  const sitekey = process.env.NEXT_PUBLIC_PRIVATE_CAPTCHA_SITEKEY;
+  const appId = process.env.GEOCAPTCHA_APP_ID;
+  const apiKey = process.env.GEOCAPTCHA_API_KEY;
 
   const mode = captchaMode({
     enabled: process.env.NEXT_PUBLIC_ENABLE_CAPTCHA === 'true',
+    hasAppId: !!appId,
     hasApiKey: !!apiKey,
-    hasSitekey: !!sitekey,
   });
 
   if (mode === CaptchaMode.SKIP) {
@@ -50,29 +51,56 @@ export async function checkCaptcha({
   if (mode === CaptchaMode.MISCONFIGURED) {
     throw new Error('Captcha is misconfigured');
   }
-  if (!captchaSolution) {
+  // Server action arguments are untrusted at runtime, whatever the types say.
+  if (
+    typeof captchaSolution !== 'string' ||
+    !TOKEN_FORMAT.test(captchaSolution)
+  ) {
     return CaptchaCheck.REFUSED;
   }
 
   const solved = await verifyCaptcha({
-    solution: captchaSolution,
+    token: captchaSolution,
+    appId: appId!,
     apiKey: apiKey!,
-    sitekey: sitekey!,
   });
   return solved ? CaptchaCheck.PASSED : CaptchaCheck.REFUSED;
 }
 
 async function verifyCaptcha({
-  solution,
+  token,
+  appId,
   apiKey,
-  sitekey,
 }: {
-  solution: string;
+  token: string;
+  appId: string;
   apiKey: string;
-  sitekey: string;
 }): Promise<boolean> {
-  const client = createClient({ apiKey, timeoutMs: 10_000 });
-  // Default is 5 attempts with backoff: up to ~1 min while the user waits.
-  const result = await client.verify({ solution, sitekey, attempts: 2 });
-  return result.ok();
+  const response = await fetch(
+    `${GEOCAPTCHA_API}/challenge/${encodeURIComponent(token)}/validation`,
+    {
+      headers: { 'x-app-id': appId, 'x-api-key': apiKey },
+      // A followed redirect would forward the key headers to its target.
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  // 400: unreadable, unknown or expired token, or a referer not registered for the app.
+  if (response.status === 400) {
+    return false;
+  }
+  if (response.status !== 200) {
+    throw new Error(
+      `Géocaptcha validation failed with HTTP ${response.status}`,
+    );
+  }
+  const body = await response.json().catch((error: unknown) => {
+    throw new Error('Géocaptcha validation returned a body that is not JSON', {
+      cause: error,
+    });
+  });
+  if (typeof body?.result !== 'boolean') {
+    throw new Error('Géocaptcha validation returned an unexpected body');
+  }
+  return body.result;
 }

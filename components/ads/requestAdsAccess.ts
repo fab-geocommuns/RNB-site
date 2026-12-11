@@ -42,7 +42,7 @@ export async function requestAdsAccess({
     throw new Error('BREVO_API_KEY is not configured');
   }
 
-  // Validated before the captcha so an invalid request does not consume the solution.
+  // Validated before the captcha so an invalid request does not cost a call to Géocaptcha.
   const validation = validateAdsAccessRequest({
     email,
     inseeCodes,

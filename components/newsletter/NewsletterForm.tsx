@@ -3,7 +3,11 @@
 import { fr } from '@codegouvfr/react-dsfr';
 import Alert from '@codegouvfr/react-dsfr/Alert';
 import { useState } from 'react';
-import Captcha from '@/components/authentication/Captcha';
+import {
+  CAPTCHA_UNAVAILABLE_MESSAGE,
+  CaptchaStatus,
+  solveCaptcha,
+} from '@/components/authentication/solveCaptcha';
 import InlineInputButton from '@/components/InlineInputButton';
 import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
 import { subscribeToNewsletter } from './subscribe';
@@ -12,15 +16,7 @@ type Props = {
   formId?: string;
 };
 
-const captchaEnabled = process.env.NEXT_PUBLIC_ENABLE_CAPTCHA === 'true';
-
 export default function NewsletterForm({ formId = 'newsletter-form' }: Props) {
-  const [captchaSolution, setCaptchaSolution] = useState<string | null>(null);
-  // The captcha is mounted when the user engages with the field, not on page
-  // load (the form lives in the header modal of every page). A solution is
-  // single-use, so it is unmounted after each submit and mounted again on the
-  // next engagement.
-  const [captchaMounted, setCaptchaMounted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     message: string;
@@ -35,8 +31,22 @@ export default function NewsletterForm({ formId = 'newsletter-form' }: Props) {
     setSubmitting(true);
     setFeedback(null);
 
+    const captchaResult = await solveCaptcha();
+    if (captchaResult.status === CaptchaStatus.CANCELLED) {
+      setSubmitting(false);
+      return;
+    }
+    if (captchaResult.status === CaptchaStatus.UNAVAILABLE) {
+      setFeedback({ message: CAPTCHA_UNAVAILABLE_MESSAGE, success: false });
+      setSubmitting(false);
+      return;
+    }
+
     try {
-      const result = await subscribeToNewsletter({ email, captchaSolution });
+      const result = await subscribeToNewsletter({
+        email,
+        captchaSolution: captchaResult.token,
+      });
       setFeedback(
         result.status === 'success'
           ? { message: 'Merci de votre inscription !', success: true }
@@ -53,8 +63,6 @@ export default function NewsletterForm({ formId = 'newsletter-form' }: Props) {
       setFeedback({ message: UNEXPECTED_ERROR_MESSAGE, success: false });
     } finally {
       setSubmitting(false);
-      setCaptchaSolution(null);
-      setCaptchaMounted(false);
     }
   };
 
@@ -63,22 +71,15 @@ export default function NewsletterForm({ formId = 'newsletter-form' }: Props) {
       <InlineInputButton
         label="Adresse email"
         buttonLabel="S'inscrire"
-        disabled={submitting || (captchaEnabled && !captchaSolution)}
+        disabled={submitting}
         nativeInputProps={{
           type: 'email',
           id: `${formId}-email`,
           name: 'email',
           placeholder: 'Votre adresse email',
           required: true,
-          onFocus: () => setCaptchaMounted(true),
-          onInput: () => setCaptchaMounted(true),
         }}
       />
-      {captchaEnabled && captchaMounted && (
-        <div className={fr.cx('fr-mt-1w')}>
-          <Captcha onSolved={setCaptchaSolution} />
-        </div>
-      )}
       {feedback && (
         <div className={fr.cx('fr-mt-1w')}>
           <Alert

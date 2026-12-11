@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { GEOCAPTCHA_ORIGIN } from '@/utils/geoCaptcha';
 
 // Taken from https://nextjs.org/docs/app/guides/content-security-policy
 function cspMiddleware(request: NextRequest) {
@@ -23,14 +24,13 @@ function cspMiddleware(request: NextRequest) {
     'https://c.eu.heap-api.com',
     'https://heapanalytics.com',
   ];
-  const captchaOrigin = 'https://api.privatecaptcha.com/';
   const connectOrigins = [
     rnbApiOrigin,
     ...banApiOrigins,
     ...tileOrigins,
     sentryOrigin,
     ...analyticsOrigins,
-    captchaOrigin,
+    GEOCAPTCHA_ORIGIN,
   ];
   const frameOrigins = ['https://rnb-api.beta.gouv.fr/'];
   const mediaOrigins = [
@@ -45,7 +45,7 @@ function cspMiddleware(request: NextRequest) {
     default-src 'self';
     frame-src 'self' ${frameOrigins.join(' ')};
     connect-src 'self' ${connectOrigins.join(' ')};
-    script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval' ${isDev ? "'unsafe-eval'" : ''};
+    script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval' ${GEOCAPTCHA_ORIGIN} ${isDev ? "'unsafe-eval'" : ''};
     style-src 'self' 'unsafe-inline';
     media-src 'self' blob: data: ${mediaOrigins.join(' ')};
     img-src 'self' blob: data: ${mediaOrigins.join(' ')};
