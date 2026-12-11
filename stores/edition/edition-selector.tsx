@@ -31,9 +31,17 @@ export const selectCutPreview = createSelector(
   ],
   (candidateShape, cutLines) => {
     if (!candidateShape || cutLines.length === 0) return null;
-    return splitPolygonByLines(
-      candidateShape,
-      cutLines.map((line) => line.geometry),
-    );
+    // Ce sélecteur est lu pendant le rendu : une erreur du calcul géométrique
+    // ferait planter toute la page. On la traite comme une coupe invalide, que
+    // le panneau signale déjà à l'utilisateur.
+    try {
+      return splitPolygonByLines(
+        candidateShape,
+        cutLines.map((line) => line.geometry),
+      );
+    } catch (error) {
+      console.error('Découpe du bâtiment impossible', error);
+      return null;
+    }
   },
 );
