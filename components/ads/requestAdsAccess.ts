@@ -2,10 +2,10 @@
 
 import { ActionResult } from '@/utils/actionResult';
 import {
-  checkCaptcha,
+  checkAltcha,
   CaptchaCheck,
   CAPTCHA_REFUSED_MESSAGE,
-} from '@/components/newsletter/captcha';
+} from '@/components/captcha/altcha';
 import {
   sendTransactionalEmail,
   TransactionalEmail,
@@ -42,7 +42,6 @@ export async function requestAdsAccess({
     throw new Error('BREVO_API_KEY is not configured');
   }
 
-  // Validated before the captcha so an invalid request does not consume the solution.
   const validation = validateAdsAccessRequest({
     email,
     inseeCodes,
@@ -52,7 +51,9 @@ export async function requestAdsAccess({
     return { status: 'rejected', errors: validation.fieldErrors };
   }
 
-  if ((await checkCaptcha({ captchaSolution })) === CaptchaCheck.REFUSED) {
+  if (
+    (await checkAltcha({ payload: captchaSolution })) === CaptchaCheck.REFUSED
+  ) {
     return {
       status: 'rejected',
       errors: { captcha: CAPTCHA_REFUSED_MESSAGE },

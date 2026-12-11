@@ -4,8 +4,8 @@ import { Input } from '@codegouvfr/react-dsfr/Input';
 import { PasswordInput } from '@codegouvfr/react-dsfr/blocks/PasswordInput';
 import { useState } from 'react';
 import Alert from '@codegouvfr/react-dsfr/Alert';
-import Captcha from './Captcha';
-import { rnbApi, RnbApiError } from '@/utils/rnbApi';
+import AltchaCaptcha from '@/components/captcha/AltchaCaptcha';
+import { rnbApi, RnbApiError, rnbApiUrl } from '@/utils/rnbApi';
 
 type CreateAccountErrors = {
   email: string[];
@@ -30,8 +30,8 @@ export default function CreateAccountForm() {
   const [genericError, setGenericError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [captchaSolution, setCaptchaSolution] = useState<string | null>(null);
-  // A solution is single-use: the captcha is unmounted after each request and
-  // mounted again when the user engages with the form.
+  // Unmounted after each request so that every request solves a fresh
+  // challenge, mounted again when the user engages with the form.
   const [captchaMounted, setCaptchaMounted] = useState(false);
   const isCaptchaEnabled = process.env.NEXT_PUBLIC_ENABLE_CAPTCHA === 'true';
 
@@ -242,7 +242,12 @@ export default function CreateAccountForm() {
           Créer un compte
         </button>
         {isCaptchaEnabled && captchaMounted && (
-          <Captcha style={{ flex: '1 0 0' }} onSolved={setCaptchaSolution} />
+          <div style={{ flex: '1 0 0' }}>
+            <AltchaCaptcha
+              challengeUrl={rnbApiUrl('auth/captcha/challenge/')}
+              onChange={setCaptchaSolution}
+            />
+          </div>
         )}
       </div>
       <p className="fr-mt-3w">

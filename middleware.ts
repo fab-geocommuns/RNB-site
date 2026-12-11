@@ -23,14 +23,12 @@ function cspMiddleware(request: NextRequest) {
     'https://c.eu.heap-api.com',
     'https://heapanalytics.com',
   ];
-  const captchaOrigin = 'https://api.privatecaptcha.com/';
   const connectOrigins = [
     rnbApiOrigin,
     ...banApiOrigins,
     ...tileOrigins,
     sentryOrigin,
     ...analyticsOrigins,
-    captchaOrigin,
   ];
   const frameOrigins = ['https://rnb-api.beta.gouv.fr/'];
   const mediaOrigins = [

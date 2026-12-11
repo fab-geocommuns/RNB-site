@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const checkCaptcha = vi.hoisted(() => vi.fn());
-vi.mock('./captcha', async (importActual) => ({
-  ...(await importActual<typeof import('./captcha')>()),
-  checkCaptcha,
+const checkAltcha = vi.hoisted(() => vi.fn());
+vi.mock('@/components/captcha/altcha', async (importActual) => ({
+  ...(await importActual<typeof import('@/components/captcha/altcha')>()),
+  checkAltcha,
 }));
 
+import { CaptchaCheck } from '@/components/captcha/altcha';
 import { BrevoError } from './brevo';
-import { CaptchaCheck } from './captcha';
 import { subscribeToNewsletter } from './subscribe';
 
 const subscribe = () =>
@@ -18,7 +18,7 @@ describe('subscribeToNewsletter', () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
-    checkCaptcha.mockReset().mockResolvedValue(CaptchaCheck.PASSED);
+    checkAltcha.mockReset().mockResolvedValue(CaptchaCheck.PASSED);
     vi.stubGlobal('fetch', fetchMock);
     vi.stubEnv('BREVO_API_KEY', 'test-key');
     vi.stubEnv('NEXTAUTH_URL', 'http://localhost:3000');
@@ -39,7 +39,7 @@ describe('subscribeToNewsletter', () => {
   });
 
   it('renvoie une erreur captcha sans appeler Brevo quand il est refusé', async () => {
-    checkCaptcha.mockResolvedValue(CaptchaCheck.REFUSED);
+    checkAltcha.mockResolvedValue(CaptchaCheck.REFUSED);
 
     expect(await subscribe()).toEqual({
       status: 'rejected',
@@ -74,7 +74,7 @@ describe('subscribeToNewsletter', () => {
 
   it("propage l'erreur du captcha sans appeler Brevo", async () => {
     const failure = new Error('Captcha is misconfigured');
-    checkCaptcha.mockRejectedValue(failure);
+    checkAltcha.mockRejectedValue(failure);
 
     await expect(subscribe()).rejects.toBe(failure);
     expect(fetchMock).not.toHaveBeenCalled();
