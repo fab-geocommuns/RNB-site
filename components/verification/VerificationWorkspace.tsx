@@ -41,6 +41,7 @@ import {
 import BuildingSearch from '@/components/verification/BuildingSearch';
 import AddressesPane from '@/components/verification/AddressesPane';
 import ValidationPane from '@/components/verification/ValidationPane';
+import OrthoPeriodSlider from '@/components/verification/OrthoPeriodSlider';
 import {
   addressesOverlay,
   useBuildingAddresses,
@@ -48,7 +49,6 @@ import {
 import { useCaseGeometries } from '@/components/verification/useCaseGeometries';
 import {
   DEFAULT_OLD_PERIOD,
-  ORTHO_PERIODS,
   OrthoPeriod,
   oldOrthoStyle,
 } from '@/components/verification/orthoStyles';
@@ -351,7 +351,12 @@ function Pane({
           background: fr.colors.decisions.background.alt.grey.default,
         }}
       >
-        <h2 className="fr-text--sm fr-text--bold fr-mb-0">{title}</h2>
+        <h2
+          className="fr-text--sm fr-text--bold fr-mb-0"
+          style={actions ? { whiteSpace: 'nowrap' } : undefined}
+        >
+          {title}
+        </h2>
         {actions}
       </header>
       <div
@@ -989,22 +994,10 @@ export default function VerificationWorkspace() {
               <Pane
                 title="Ortho ancienne"
                 actions={
-                  <Select
-                    label={null}
-                    className="fr-mb-0"
-                    nativeSelectProps={{
-                      value: oldPeriod,
-                      onChange: (e) =>
-                        setOldPeriod(e.target.value as OrthoPeriod),
-                      'aria-label': "Période de l'ortho ancienne",
-                    }}
-                  >
-                    {ORTHO_PERIODS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </Select>
+                  <OrthoPeriodSlider
+                    value={oldPeriod}
+                    onChange={setOldPeriod}
+                  />
                 }
               >
                 <VerificationMap
