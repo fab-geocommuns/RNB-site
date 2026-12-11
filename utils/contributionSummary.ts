@@ -1,5 +1,5 @@
 // Contribution summaries (GET /contributions/summaries/) shown in the
-// « Participer au RNB » section of the home page, and the full rankings
+// « Contribuer au RNB » section of the home page, and the full rankings
 // (GET /contributions/rankings/) of its details page.
 
 import * as Sentry from '@sentry/nextjs';
@@ -280,9 +280,9 @@ export function rankingViews(rankings: Rankings): RankingView[] {
       })),
     },
     {
-      title: 'Communes les plus éditées',
-      shortTitle: 'Communes',
-      nameHeader: 'Commune',
+      title: 'Territoires les plus édités',
+      shortTitle: 'Territoires',
+      nameHeader: 'Territoire',
       detailHeader: 'Département',
       rows: cities.map((c) => ({
         name: plainName(c.name),
@@ -301,7 +301,7 @@ export function fullRankingViews(rankings: Rankings): RankingView[] {
       i === 2 && ranking.rows.length >= CITIES_RANKING_LIMIT
         ? {
             ...ranking,
-            title: `Les ${CITIES_RANKING_LIMIT} communes les plus éditées`,
+            title: `Les ${CITIES_RANKING_LIMIT} territoires les plus édités`,
           }
         : ranking,
     )
@@ -339,8 +339,8 @@ export function keyFigures(summary: ContributionSummary): {
       value: cities.total,
       label: plural(
         cities.total,
-        'commune améliorée par la communauté',
-        'communes améliorées par la communauté',
+        'territoire amélioré par la communauté',
+        'territoires améliorés par la communauté',
       ),
       detail: firstTimes(cities.new),
     },

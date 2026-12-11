@@ -1,13 +1,16 @@
 import { test, expect } from '@/tests/fixtures';
+import { HomePage } from '@/tests/fixtures/pages/home-page';
+import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
 
-// /apercu-activite: the « Participer au RNB » section of the home page, tried
-// on production data before it goes on the home page, and its details page.
-// Data served by the mock server (tests/mock-server/index.mjs).
-test.describe("Aperçu de l'activité", () => {
+const MOCK_URL = `http://${MOCK_HOST}:${MOCK_PORT}`;
+
+// The « Contribuer au RNB » section of the home page, and its details page
+// (/activite). Data served by the mock server (tests/mock-server/index.mjs).
+test.describe("Contribuer au RNB, sur l'accueil", () => {
   test('affiche les 2 chiffres clés des 30 derniers jours', async ({
-    activityPreviewPage,
+    homePage,
   }) => {
-    const { section } = activityPreviewPage;
+    const section = homePage.contributionSection;
     await expect(section.locator('.fr-card h3')).toHaveText([
       // the number and its label are two spans of the heading
       /^520\s*contributions$/,
@@ -17,14 +20,12 @@ test.describe("Aperçu de l'activité", () => {
       section.getByText('dont 5 pour la première fois'),
     ).toBeVisible();
     // the rest is on the details page
-    await expect(section.getByText(/communes? améliorées?/)).toHaveCount(0);
+    await expect(section.getByText(/territoires? améliorés?/)).toHaveCount(0);
     await expect(section.locator('.fr-tags-group')).toHaveCount(0);
   });
 
-  test('la période change les chiffres de la section', async ({
-    activityPreviewPage,
-  }) => {
-    const { section } = activityPreviewPage;
+  test('la période change les chiffres de la section', async ({ homePage }) => {
+    const section = homePage.contributionSection;
 
     await section.getByText('7 derniers jours').click();
 
@@ -45,36 +46,30 @@ test.describe("Aperçu de l'activité", () => {
   });
 
   test('mène au détail de l’activité, sur la période choisie', async ({
-    activityPreviewPage,
+    homePage,
   }) => {
-    const { page, section } = activityPreviewPage;
+    const { page, contributionSection: section } = homePage;
     const details = section.getByRole('link', {
       name: 'Voir le détail de l’activité',
     });
-    await expect(details).toHaveAttribute(
-      'href',
-      '/apercu-activite/details?periode=30',
-    );
+    await expect(details).toHaveAttribute('href', '/activite?periode=30');
 
     await section.getByText('7 derniers jours').click();
-    await expect(details).toHaveAttribute(
-      'href',
-      '/apercu-activite/details?periode=7',
-    );
+    await expect(details).toHaveAttribute('href', '/activite?periode=7');
     await details.click();
 
     // the test timeout, not the 5 s of expect: in dev, the page is compiled
     // on its first visit
-    await page.waitForURL(/\/apercu-activite\/details\?periode=7$/);
+    await page.waitForURL(/\/activite\?periode=7$/);
     await expect(
       page.getByRole('heading', {
-        name: '40 communes améliorées par la communauté',
+        name: '40 territoires améliorés par la communauté',
       }),
     ).toBeVisible();
   });
 
-  test('propose de participer', async ({ activityPreviewPage }) => {
-    const { section } = activityPreviewPage;
+  test('propose de participer', async ({ homePage }) => {
+    const section = homePage.contributionSection;
     await expect(
       section.getByRole('link', { name: 'S’inscrire pour contribuer' }),
     ).toHaveAttribute('href', '/inscription');
@@ -82,33 +77,53 @@ test.describe("Aperçu de l'activité", () => {
       section.getByRole('link', { name: 'Toutes les statistiques' }),
     ).toHaveAttribute('href', '/stats');
   });
+});
 
-  test("n'est pas indexée par les moteurs de recherche", async ({
-    activityPreviewPage,
+test.describe('Contribuer au RNB, quand l’API échoue', () => {
+  test.afterEach(async ({ request }) => {
+    await request.post(`${MOCK_URL}/__contribution-summaries`, {
+      data: { fail: false },
+    });
+  });
+
+  test('la section est masquée, le reste de l’accueil s’affiche', async ({
+    page,
+    request,
+    httpMocker,
   }) => {
+    await request.post(`${MOCK_URL}/__contribution-summaries`, {
+      data: { fail: true },
+    });
+    await httpMocker.install();
+    const homePage = new HomePage(page);
+    await homePage.goto();
+
+    await expect(homePage.useCasesTitle).toBeVisible();
+    await expect(homePage.dbsTitle).toBeVisible();
+    await expect(homePage.toolsTitle).toBeVisible();
     await expect(
-      activityPreviewPage.page.locator('meta[name="robots"]'),
-    ).toHaveAttribute('content', /noindex/);
+      page.getByRole('heading', { name: 'Contribuer au RNB' }),
+    ).toHaveCount(0);
   });
 });
 
 test.describe("Détail de l'activité", () => {
   test('affiche les 3 chiffres clés des 30 derniers jours', async ({
-    activityDetailsPage,
+    activityPage,
   }) => {
-    const { main } = activityDetailsPage;
+    const { main } = activityPage;
     await expect(main.locator('.fr-card h2')).toHaveText([
       /^520\s*contributions$/,
       /^86\s*organisations contributrices$/,
-      /^1\s248\s*communes améliorées par la communauté$/,
+      /^1\s248\s*territoires améliorés par la communauté$/,
     ]);
     await expect(main.getByText('dont 12 pour la première fois')).toBeVisible();
   });
 
   test('affiche les classements complets, un onglet chacun', async ({
-    activityDetailsPage,
+    activityPage,
   }) => {
-    const { main } = activityDetailsPage;
+    const { main } = activityPage;
     await expect(
       main.getByRole('heading', { name: 'Classements' }),
     ).toBeVisible();
@@ -137,15 +152,15 @@ test.describe("Détail de l'activité", () => {
     ]);
     await expect(table.locator('tbody tr')).toHaveCount(2);
 
-    await main.getByRole('tab', { name: 'Communes (3)' }).click();
+    await main.getByRole('tab', { name: 'Territoires (3)' }).click();
     await expect(table.locator('tbody tr')).toHaveCount(3);
     await expect(table.getByText('Gironde (33)')).toBeVisible();
   });
 
   test('affiche le nom court des organisations, le nom complet au survol', async ({
-    activityDetailsPage,
+    activityPage,
   }) => {
-    const { page, main } = activityDetailsPage;
+    const { page, main } = activityPage;
     await main.getByRole('tab', { name: /^Organisations/ }).click();
     const table = main.locator('.fr-table table');
     await expect(table.getByText('Commune de Talence')).toBeVisible();
@@ -159,9 +174,9 @@ test.describe("Détail de l'activité", () => {
   });
 
   test('accueille les nouveaux contributeurs, et eux seuls', async ({
-    activityDetailsPage,
+    activityPage,
   }) => {
-    const { main } = activityDetailsPage;
+    const { main } = activityPage;
     await expect(
       main.getByRole('heading', {
         name: 'Nouveaux contributeurs ces 30 derniers jours',
@@ -175,25 +190,25 @@ test.describe("Détail de l'activité", () => {
   });
 
   test('la période change tous les chiffres, et l’URL', async ({
-    activityDetailsPage,
+    activityPage,
   }) => {
-    const { page, main } = activityDetailsPage;
+    const { page, main } = activityPage;
     const table = main.locator('.fr-table table');
     const tags = main.locator('.fr-tags-group');
-    await main.getByRole('tab', { name: /^Communes/ }).click();
+    await main.getByRole('tab', { name: /^Territoires/ }).click();
 
     await main.getByText('7 derniers jours').click();
 
     await expect(page).toHaveURL(/\?periode=7$/);
     await expect(
       main.getByRole('heading', {
-        name: '40 communes améliorées par la communauté',
+        name: '40 territoires améliorés par la communauté',
       }),
     ).toBeVisible();
     await expect(main.getByText('dont 3 pour la première fois')).toBeVisible();
     // the tab stays, the rankings are the ones of the period
     await expect(table.locator('caption')).toHaveText(
-      'Communes les plus éditées',
+      'Territoires les plus édités',
     );
     await expect(table.getByText('9', { exact: true })).toHaveCount(0);
     await expect(
@@ -214,21 +229,21 @@ test.describe("Détail de l'activité", () => {
 
   test('depuis toujours : les cumuls et les derniers arrivés', async ({
     page,
-    activityDetailsPage,
+    activityPage,
   }) => {
-    await page.goto('/apercu-activite/details?periode=all');
-    const { main } = activityDetailsPage;
+    await page.goto('/activite?periode=all');
+    const { main } = activityPage;
 
     await expect(
       main.getByRole('heading', {
-        name: /^17\s126 communes améliorées par la communauté$/,
+        name: /^17\s126 territoires améliorés par la communauté$/,
       }),
     ).toBeVisible();
     await expect(main.getByText(/pour la première fois/)).toHaveCount(0);
     // the cities capped by the API, and said so
-    await main.getByRole('tab', { name: 'Communes (100)' }).click();
+    await main.getByRole('tab', { name: 'Territoires (100)' }).click();
     await expect(main.locator('.fr-table caption')).toHaveText(
-      'Les 100 communes les plus éditées',
+      'Les 100 territoires les plus édités',
     );
     await expect(
       main.getByRole('heading', { name: 'Derniers contributeurs arrivés' }),
@@ -241,10 +256,10 @@ test.describe("Détail de l'activité", () => {
   });
 
   test("n'est pas indexée par les moteurs de recherche", async ({
-    activityDetailsPage,
+    activityPage,
   }) => {
     await expect(
-      activityDetailsPage.page.locator('meta[name="robots"]'),
+      activityPage.page.locator('meta[name="robots"]'),
     ).toHaveAttribute('content', /noindex/);
   });
 });

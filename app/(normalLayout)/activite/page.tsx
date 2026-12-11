@@ -9,8 +9,6 @@ import {
 } from '@/utils/contributionSummary';
 import pageTitle from '@/utils/pageTitle';
 
-// Details of the « Participer au RNB » section, linked from it. Not indexed,
-// like the preview of the section.
 export const metadata = pageTitle('Détail de l’activité', {
   robots: { index: false },
 });
@@ -32,18 +30,13 @@ export default async function Page({
     <main className="fr-container fr-mb-8w">
       <Breadcrumb
         currentPageLabel="Détail de l’activité"
-        segments={[
-          {
-            label: 'Aperçu de l’activité',
-            linkProps: { href: '/apercu-activite' },
-          },
-        ]}
+        homeLinkProps={{ href: '/' }}
+        segments={[]}
       />
       <h1>Détail de l’activité</h1>
       <p>
-        Une contribution est une demande d’édition du RNB : une fusion ou une
-        scission compte une fois, quel que soit le nombre de bâtiments
-        concernés. Les imports de la BD Topo et de la BAN ne sont pas comptés.
+        Éditer le RNB est une forme de contribution dans laquelle le ou la
+        contributeur·ice apporte directement une modification au contenu du RNB.
       </p>
       {summaries ? (
         <ContributionDetails

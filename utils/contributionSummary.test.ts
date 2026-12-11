@@ -74,7 +74,7 @@ describe('keyFigures et windowView', () => {
       },
       cities: {
         value: 1248,
-        label: 'communes améliorées par la communauté',
+        label: 'territoires améliorés par la communauté',
         detail: 'dont 12 pour la première fois',
       },
     });
@@ -111,7 +111,7 @@ describe('keyFigures et windowView', () => {
     expect(Object.values(figures).map((f) => f.label)).toEqual([
       'contribution',
       'organisation contributrice',
-      'commune améliorée par la communauté',
+      'territoire amélioré par la communauté',
     ]);
   });
 
@@ -131,7 +131,7 @@ describe('keyFigures et windowView', () => {
     expect(summaryOf([summary({ window_days: 7 })], 'all').window_days).toBe(7);
   });
 
-  it('écrit le département des communes, pas des organisations', () => {
+  it('écrit le département des territoires, pas des organisations', () => {
     const [, organizations, cities] = windowView(summary()).rankings;
     expect(organizations.rows.map((r) => r.detail)).toEqual([null, null]);
     expect(cities.rows.map((r) => r.detail)).toEqual([
@@ -435,14 +435,14 @@ describe('classements complets', () => {
     const views = fullRankingViews(rankings({ organizations: [] }));
     expect(views.map((v) => v.shortTitle)).toEqual([
       'Contributeurs',
-      'Communes',
+      'Territoires',
     ]);
     expect(views[0].rows).toHaveLength(3);
     expect(views[1].rows).toHaveLength(1);
-    expect(views[1].title).toBe('Communes les plus éditées');
+    expect(views[1].title).toBe('Territoires les plus édités');
   });
 
-  it('dit que la liste des communes est plafonnée', () => {
+  it('dit que la liste des territoires est plafonnée', () => {
     const cities = Array.from({ length: CITIES_RANKING_LIMIT }, (_, i) => ({
       insee_code: String(i),
       name: `Commune ${i}`,
@@ -450,7 +450,7 @@ describe('classements complets', () => {
       count: 1,
     }));
     const [, , cityView] = fullRankingViews(rankings({ cities }));
-    expect(cityView.title).toBe('Les 100 communes les plus éditées');
+    expect(cityView.title).toBe('Les 100 territoires les plus édités');
     expect(cityView.rows[0].detail).toBeNull();
   });
 });
