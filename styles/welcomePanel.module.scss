@@ -5,8 +5,9 @@
   z-index: calc(var(--ground) + 760);
   height: 36px;
   // Fixed so the button keeps the same footprint over the map whatever the
-  // source; sized for the longest label (PrioRéno, ~391px natural width).
-  width: 400px;
+  // source; sized for the longest label (PrioRéno Logement Social, ~459px
+  // text + 24px padding + 4px border).
+  width: 490px;
   padding: 0 12px;
   border-radius: 8px;
   border: 2px solid var(--blue-france-sun-113-625);
