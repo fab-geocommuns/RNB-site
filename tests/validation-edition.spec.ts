@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from '@/tests/fixtures';
 import {
+  buildingToSplit,
   buildingValidatedBy,
   makeValidator,
 } from '@/tests/fixtures/data/buildings';
@@ -40,6 +41,68 @@ test.describe('Validation depuis l’édition', () => {
     // Cliquer fait apparaître le formulaire d'édition.
     await editionPage.clickUnlock();
     await expect(editionPage.statusSelect).toBeVisible();
+  });
+
+  test('scission verrouillée tant qu’une validation existe', async ({
+    browserName,
+    editionPage,
+    httpMocker,
+    mapController,
+  }) => {
+    test.skip(
+      browserName === 'firefox',
+      'Pas de support de WebGL2 sur Firefox headless',
+    );
+
+    // Bâtiment à scinder, validé par un autre utilisateur.
+    httpMocker.get(
+      `/buildings/${buildingToSplit.rnb_id}/?from=site&withPlots=1`,
+      { ...buildingToSplit, validated_by: [makeValidator()] },
+    );
+
+    await editionPage.goToBuilding(buildingToSplit.rnb_id);
+    const map = mapController('mainMap');
+    await map.fitMapToBounds([2.421027, 48.844011, 2.428424, 48.84669]);
+    await editionPage.startSplit();
+
+    // Verrouillé : on est sur l'étape propre à la scission, pas sur
+    // le panneau d'édition (lui aussi en lecture seule).
+    await expect(
+      editionPage.panel.getByRole('heading', {
+        name: 'Étape 1 - Sélection du bâtiment',
+      }),
+    ).toBeVisible();
+    await expect(editionPage.unlockButton).toBeVisible();
+
+    // Un trait tracé avant le déverrouillage ne doit pas être pris en compte.
+    await editionPage.drawCutLine(map, [
+      [2.424, 48.8449],
+      [2.424, 48.8456],
+    ]);
+
+    await editionPage.clickUnlock();
+    await expect(
+      editionPage.panel.getByRole('heading', {
+        name: 'Étape 2 - Découpe du bâtiment',
+      }),
+    ).toBeVisible();
+    await expect(
+      editionPage.panel.getByText('Aucun trait tracé'),
+    ).toBeVisible();
+
+    // Le bandeau prévient que la validation va être supprimée.
+    await expect(
+      editionPage.panel.getByText(
+        /Scinder ce bâtiment aura pour effet de supprimer la validation faite par/,
+      ),
+    ).toContainText('ctemoin');
+
+    // Après déverrouillage, le tracé fonctionne.
+    await editionPage.drawCutLine(map, [
+      [2.424, 48.8449],
+      [2.424, 48.8456],
+    ]);
+    await expect(editionPage.panel.getByText(/1 trait tracé/)).toBeVisible();
   });
 
   test('valider un bâtiment depuis l’édition', async ({
