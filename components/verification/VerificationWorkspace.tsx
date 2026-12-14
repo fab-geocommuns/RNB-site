@@ -14,6 +14,7 @@ import { Accordion } from '@codegouvfr/react-dsfr/Accordion';
 import { Alert } from '@codegouvfr/react-dsfr/Alert';
 import { Badge } from '@codegouvfr/react-dsfr/Badge';
 import { Button } from '@codegouvfr/react-dsfr/Button';
+import { Checkbox } from '@codegouvfr/react-dsfr/Checkbox';
 import { Input } from '@codegouvfr/react-dsfr/Input';
 import { createModal } from '@codegouvfr/react-dsfr/Modal';
 import { RadioButtons } from '@codegouvfr/react-dsfr/RadioButtons';
@@ -24,6 +25,7 @@ import {
 import { Select } from '@codegouvfr/react-dsfr/Select';
 import { Upload } from '@codegouvfr/react-dsfr/Upload';
 import { STYLES } from '@/components/map/layers/backgrounds';
+import { DEMOLISHED_COLOR } from '@/components/map/layers/buildings';
 import VerificationMap, {
   BDTOPO_COLOR,
   FILL_OPACITY,
@@ -194,7 +196,8 @@ function useMapRegistry(): MapRegistry {
   );
 }
 
-function Swatch({ color }: { color: string }) {
+// filled: false pour un contour seul (parcelles).
+function Swatch({ color, filled = true }: { color: string; filled?: boolean }) {
   return (
     <span
       aria-hidden
@@ -205,7 +208,9 @@ function Swatch({ color }: { color: string }) {
         marginRight: fr.spacing('1v'),
         verticalAlign: 'middle',
         border: `2px solid ${color}`,
-        background: `color-mix(in srgb, ${color} ${FILL_OPACITY * 100}%, transparent)`,
+        background: filled
+          ? `color-mix(in srgb, ${color} ${FILL_OPACITY * 100}%, transparent)`
+          : 'transparent',
       }}
     />
   );
@@ -224,10 +229,12 @@ const legendModal = createModal({
 function Legend({
   view,
   withBdTopo,
+  validationLayers,
   actions,
 }: {
   view: ViewId;
   withBdTopo: boolean;
+  validationLayers: ValidationLayers;
   actions: React.ReactNode;
 }) {
   return (
@@ -264,7 +271,7 @@ function Legend({
         >
           <li>
             <Swatch color={RNB_COLOR} />
-            Bâtiment RNB (rnb_id)
+            Bâtiment RNB du cas (rnb_id)
           </li>
           {withBdTopo && (
             <li>
@@ -312,6 +319,22 @@ function Legend({
                 <Dot color={REPORT_COLORS.fixed} /> corrigé{' '}
                 <Dot color={REPORT_COLORS.rejected} /> refusé
               </li>
+              {validationLayers.rnbBuildings && (
+                <li>
+                  <Swatch color={RNB_BUILDINGS_COLOR} />
+                  Bâtiments du RNB (tous), coche verte = validé,{' '}
+                  <span style={{ color: DEMOLISHED_COLOR }}>
+                    rouge pointillé
+                  </span>{' '}
+                  = démoli
+                </li>
+              )}
+              {validationLayers.plots && (
+                <li>
+                  <Swatch color={PLOTS_COLOR} filled={false} />
+                  Parcelle cadastrale et son numéro (à partir du zoom 16)
+                </li>
+              )}
             </>
           )}
         </ul>
@@ -370,6 +393,130 @@ function Pane({
         {children}
       </div>
     </section>
+  );
+}
+
+// Fonds et calques de la carte de la vue « Vérifier une validation ».
+const VALIDATION_BACKGROUNDS = [
+  'satellite',
+  'vectorIgnStandard',
+  'vectorOsm',
+] as const;
+type ValidationBackground = (typeof VALIDATION_BACKGROUNDS)[number];
+const VALIDATION_BACKGROUND_LABELS: Record<ValidationBackground, string> = {
+  satellite: 'Ortho actuelle',
+  vectorIgnStandard: 'Plan IGN',
+  vectorOsm: 'OSM',
+};
+type ValidationLayers = {
+  background: ValidationBackground;
+  rnbBuildings: boolean;
+  plots: boolean;
+};
+const DEFAULT_VALIDATION_LAYERS: ValidationLayers = {
+  background: 'satellite',
+  rnbBuildings: true,
+  plots: false,
+};
+const VALIDATION_LAYERS_KEY = 'rnb-verification-batiments:calques-validation';
+// Couleurs des calques du site (components/map/layers), pour la légende.
+const RNB_BUILDINGS_COLOR = '#1452e3';
+const PLOTS_COLOR = '#ea580c';
+
+function readValidationLayers(): ValidationLayers {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(VALIDATION_LAYERS_KEY) ?? 'null',
+    );
+    if (!saved || typeof saved !== 'object') return DEFAULT_VALIDATION_LAYERS;
+    return {
+      background: VALIDATION_BACKGROUNDS.includes(saved.background)
+        ? saved.background
+        : DEFAULT_VALIDATION_LAYERS.background,
+      rnbBuildings:
+        typeof saved.rnbBuildings === 'boolean'
+          ? saved.rnbBuildings
+          : DEFAULT_VALIDATION_LAYERS.rnbBuildings,
+      plots:
+        typeof saved.plots === 'boolean'
+          ? saved.plots
+          : DEFAULT_VALIDATION_LAYERS.plots,
+    };
+  } catch {
+    return DEFAULT_VALIDATION_LAYERS;
+  }
+}
+
+// Dans l'en-tête de la carte : choix du fond et des calques. Comme le
+// curseur des orthos, les contrôles rendent le focus après un clic pour que
+// les raccourcis clavier (←/→, m, 1-9) restent actifs.
+function ValidationLayersControls({
+  value,
+  onChange,
+}: {
+  value: ValidationLayers;
+  onChange: (next: ValidationLayers) => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: fr.spacing('3v'),
+        minWidth: 0,
+      }}
+    >
+      <Checkbox
+        small
+        orientation="horizontal"
+        className="fr-mb-0"
+        classes={{ content: 'fr-mb-0', inputGroup: 'fr-mb-0' }}
+        options={[
+          {
+            label: 'Bâtiments RNB',
+            nativeInputProps: {
+              checked: value.rnbBuildings,
+              onChange: (e) => {
+                onChange({ ...value, rnbBuildings: e.target.checked });
+                e.currentTarget.blur();
+              },
+            },
+          },
+          {
+            label: 'Parcelles',
+            nativeInputProps: {
+              checked: value.plots,
+              onChange: (e) => {
+                onChange({ ...value, plots: e.target.checked });
+                e.currentTarget.blur();
+              },
+            },
+          },
+        ]}
+      />
+      <Select
+        label={null}
+        className="fr-mb-0"
+        nativeSelectProps={{
+          value: value.background,
+          onChange: (e) => {
+            onChange({
+              ...value,
+              background: e.target.value as ValidationBackground,
+            });
+            e.currentTarget.blur();
+          },
+          'aria-label': 'Fond de carte',
+          className: 'fr-select--sm',
+        }}
+      >
+        {VALIDATION_BACKGROUNDS.map((id) => (
+          <option key={id} value={id}>
+            {VALIDATION_BACKGROUND_LABELS[id]}
+          </option>
+        ))}
+      </Select>
+    </div>
   );
 }
 
@@ -449,6 +596,9 @@ export default function VerificationWorkspace() {
   const [oldPeriod, setOldPeriod] = useState<OrthoPeriod>(DEFAULT_OLD_PERIOD);
   const [view, setView] = useState<ViewId>('cartes');
   const [overlaysVisible, setOverlaysVisible] = useState(true);
+  const [validationLayers, setValidationLayers] = useState<ValidationLayers>(
+    DEFAULT_VALIDATION_LAYERS,
+  );
   // Signalements lus sur la carte qui les affiche ; null tant qu'elle ne les
   // a pas lus pour le cas affiché.
   const [mapReports, setMapReports] = useState<MapReport[] | null>(null);
@@ -463,6 +613,7 @@ export default function VerificationWorkspace() {
       setOffListRnbId(q);
     }
     setView(readView());
+    setValidationLayers(readValidationLayers());
     setReady(true);
   }, []);
 
@@ -493,6 +644,14 @@ export default function VerificationWorkspace() {
     setView(next);
     try {
       localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Préférence non gardée : sans conséquence.
+    }
+  };
+  const changeValidationLayers = (next: ValidationLayers) => {
+    setValidationLayers(next);
+    try {
+      localStorage.setItem(VALIDATION_LAYERS_KEY, JSON.stringify(next));
     } catch {
       // Préférence non gardée : sans conséquence.
     }
@@ -932,6 +1091,7 @@ export default function VerificationWorkspace() {
           <Legend
             view={view}
             withBdTopo={!isOffList && cleabsIdx !== -1}
+            validationLayers={validationLayers}
             actions={
               <>
                 <Button
@@ -1023,10 +1183,21 @@ export default function VerificationWorkspace() {
             </>
           ) : (
             <>
-              <Pane title="Ortho actuelle, adresses et liens bâti-adresse">
+              <Pane
+                title="Carte"
+                actions={
+                  <ValidationLayersControls
+                    value={validationLayers}
+                    onChange={changeValidationLayers}
+                  />
+                }
+              >
                 <VerificationMap
                   key="ortho-adresses"
-                  mapStyle={STYLES.satellite.style}
+                  mapStyle={STYLES[validationLayers.background].style}
+                  background={validationLayers.background}
+                  withRnbBuildings={validationLayers.rnbBuildings}
+                  withPlots={validationLayers.plots}
                   onReportsInView={onReportsInView}
                   extra={addressFeatures}
                   geometries={geometries}

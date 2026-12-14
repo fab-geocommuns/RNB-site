@@ -1,11 +1,22 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import maplibregl, { StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { fr } from '@codegouvfr/react-dsfr';
 import { installBAN } from '@/components/map/layers/ban';
-import { installBuildings } from '@/components/map/layers/buildings';
+import {
+  LAYERS_BDGS_SHAPE_ALL,
+  SRC_BDGS_SHAPES,
+  installBuildings,
+} from '@/components/map/layers/buildings';
+import {
+  LAYER_PLOTS_SHAPE,
+  LAYER_PLOTS_TXT,
+  SRC_PLOTS,
+  installPlots,
+} from '@/components/map/layers/plots';
+import { MapBackgroundLayer } from '@/stores/map/map-slice';
 import { CaseGeometries } from '@/components/verification/useCaseGeometries';
 
 const { decisions, options } = fr.colors.getHex({ isDark: false });
@@ -102,8 +113,65 @@ function reportsInView(map: maplibregl.Map): MapReport[] {
 type OverlayOptions = {
   withBan: boolean;
   withReports: boolean;
-  withRnbBuildings: boolean;
 };
+
+// Calques du site activables à chaud : installés à la première activation,
+// ensuite seulement masqués (un calque masqué ne charge pas de tuiles).
+type DataLayers = {
+  rnbBuildings: boolean;
+  plots: boolean;
+  // Fond sous les bâtiments : la coche « validé » est plus discrète sur ortho.
+  background: MapBackgroundLayer;
+};
+
+const PLOTS_LAYERS = [LAYER_PLOTS_SHAPE, LAYER_PLOTS_TXT];
+
+function setVisibility(map: maplibregl.Map, ids: string[], visible: boolean) {
+  for (const id of ids) {
+    if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+    }
+  }
+}
+
+// Ordre de bas en haut : bâtiments du référentiel, parcelles, signalements,
+// puis nos couches (contours du cas, adresses), qui doivent rester lisibles.
+function raiseOwnLayers(map: maplibregl.Map) {
+  for (const id of [...PLOTS_LAYERS, `${SRC_REPORTS}-circle`]) {
+    if (map.getLayer(id)) map.moveLayer(id);
+  }
+  for (const layer of map.getStyle()?.layers ?? []) {
+    if ('source' in layer && OWN_SOURCES.includes(layer.source)) {
+      map.moveLayer(layer.id);
+    }
+  }
+}
+
+async function syncDataLayers(map: maplibregl.Map, layers: DataLayers) {
+  let installed = false;
+  if (layers.rnbBuildings && !map.getSource(SRC_BDGS_SHAPES)) {
+    try {
+      await installBuildings(map, {
+        layers: {
+          background: layers.background,
+          buildings: 'polygon',
+          extraLayers: ['validated', 'demolished'],
+        },
+      });
+      installed = true;
+    } catch (error) {
+      // Sans la couche du site, la carte garde au moins nos contours.
+      console.error('Couche bâtiments RNB non installée', error);
+    }
+  }
+  if (layers.plots && !map.getSource(SRC_PLOTS)) {
+    installPlots(map);
+    installed = true;
+  }
+  if (installed) raiseOwnLayers(map);
+  setVisibility(map, LAYERS_BDGS_SHAPE_ALL, layers.rnbBuildings);
+  setVisibility(map, PLOTS_LAYERS, layers.plots);
+}
 
 function installExtra(map: maplibregl.Map) {
   if (map.getSource(SRC_EXTRA)) return;
@@ -158,26 +226,10 @@ function installExtra(map: maplibregl.Map) {
   });
 }
 
-async function installOverlays(
+function installOverlays(
   map: maplibregl.Map,
-  { withBan, withReports, withRnbBuildings }: OverlayOptions,
+  { withBan, withReports }: OverlayOptions,
 ) {
-  // Couche bâtiments du site (« carte RNB classique ») d'abord : nos contours
-  // doivent rester au-dessus.
-  if (withRnbBuildings && !map.getSource('bdgtiles_shapes')) {
-    try {
-      await installBuildings(map, {
-        layers: {
-          background: 'vectorIgnStandard',
-          buildings: 'polygon',
-          extraLayers: ['validated', 'demolished'],
-        },
-      });
-    } catch (error) {
-      // Sans la couche du site, la carte garde au moins nos contours.
-      console.error('Couche bâtiments RNB non installée', error);
-    }
-  }
   if (withBan) installBAN(map);
   if (withReports) installReports(map);
   if (!map.getSource(SRC_BDTOPO)) {
@@ -271,6 +323,8 @@ export default function VerificationMap({
   mapStyle,
   withBan = false,
   withRnbBuildings = false,
+  withPlots = false,
+  background = 'vectorIgnStandard',
   overlaysVisible = true,
   extra,
   onReportsInView,
@@ -280,8 +334,13 @@ export default function VerificationMap({
 }: {
   mapStyle: StyleSpecification;
   withBan?: boolean;
-  // Couche bâtiments de la carte du site, comme sur /carte.
+  // Couche bâtiments de la carte du site, comme sur /carte : emprises de
+  // tous les bâtiments, coche = validé, rouge = démoli. Activable à chaud.
   withRnbBuildings?: boolean;
+  // Parcelles cadastrales, comme sur /carte. Activable à chaud.
+  withPlots?: boolean;
+  // Fond affiché (mapStyle), pour le rendu des bâtiments du site.
+  background?: MapBackgroundLayer;
   // false : masque les contours et les adresses, pour voir le fond.
   overlaysVisible?: boolean;
   // Points et traits en plus (adresses, liens bâti-adresse).
@@ -302,6 +361,12 @@ export default function VerificationMap({
   visibleRef.current = overlaysVisible;
   const onReportsRef = useRef(onReportsInView);
   onReportsRef.current = onReportsInView;
+  const dataLayers = useMemo<DataLayers>(
+    () => ({ rnbBuildings: withRnbBuildings, plots: withPlots, background }),
+    [withRnbBuildings, withPlots, background],
+  );
+  const dataLayersRef = useRef(dataLayers);
+  dataLayersRef.current = dataLayers;
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -315,14 +380,14 @@ export default function VerificationMap({
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
     map.on('style.load', async () => {
-      await installOverlays(map, {
+      installOverlays(map, {
         withBan,
         withReports: Boolean(onReportsRef.current),
-        withRnbBuildings,
       });
       setOverlayData(map, geometriesRef.current);
       setExtraData(map, extraRef.current);
       setOverlaysVisible(map, visibleRef.current);
+      await syncDataLayers(map, dataLayersRef.current);
     });
     map.on('idle', () => onReportsRef.current?.(reportsInView(map)));
     mapRef.current = map;
@@ -363,6 +428,12 @@ export default function VerificationMap({
     const map = mapRef.current;
     if (map?.getSource(SRC_RNB)) setOverlaysVisible(map, overlaysVisible);
   }, [overlaysVisible]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    // Avant `style.load`, c'est lui qui installera les calques demandés.
+    if (map?.getSource(SRC_RNB)) void syncDataLayers(map, dataLayers);
+  }, [dataLayers]);
 
   useEffect(() => {
     const map = mapRef.current;
