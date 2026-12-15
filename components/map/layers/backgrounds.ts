@@ -13,11 +13,11 @@ export const STYLES: Record<
 > = {
   vectorOsm: {
     name: 'OSM',
-    style: vectorOsm as StyleSpecification,
+    style: vectorOsm as unknown as StyleSpecification,
   },
   vectorIgnStandard: {
     name: 'IGN standard',
-    style: vectorIgnStandard as StyleSpecification,
+    style: vectorIgnStandard as unknown as StyleSpecification,
   },
   satellite: {
     name: 'Satellite',

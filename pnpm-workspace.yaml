@@ -9,3 +9,13 @@ trustPolicyExclude:
   # cette exclusion ; on l'accepte explicitement pour permettre le rafraîchissement du
   # sous-arbre eslint-config-next (correctif minimatch, audit de juillet 2026).
   - eslint-import-resolver-typescript@3.10.1 
+  # next-auth v4 n'a jamais eu d'attestation de provenance (seules les bêtas v5 en ont).
+  # 4.24.15 est publié par le même compte que 4.24.14 et ne change que les correctifs
+  # de sécurité annoncés ; jose 4.15.9 (sa dépendance) était déjà dans le lockfile.
+  - next-auth@4.24.15
+  - jose@4.15.9
+overrides:
+  # Ce paquet déclare ses outils de build en dépendances alors que son fichier livré
+  # (dist/DrawAssistedRectangle.js) n'importe rien : on retire cet arbre jamais exécuté.
+  "@geostarters/mapbox-gl-draw-rectangle-assisted-mode>browserify": "-"
+  "@geostarters/mapbox-gl-draw-rectangle-assisted-mode>@babel/plugin-transform-modules-commonjs": "-"

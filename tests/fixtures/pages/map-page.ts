@@ -7,7 +7,7 @@ export class MapPage extends RNBPage {
 
   constructor(page: Page) {
     super(page, '/carte');
-    this.map = page.getByLabel('Map');
+    this.map = page.getByLabel('Map', { exact: true });
   }
 
   async goToBuilding(buildingId: string) {
