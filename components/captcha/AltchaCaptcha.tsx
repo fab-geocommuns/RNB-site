@@ -17,6 +17,8 @@ type Props = {
 export default function AltchaCaptcha({ challengeUrl, onChange }: Props) {
   const widget = useRef<AltchaWidgetElement>(null);
   const [status, setStatus] = useState(CaptchaStatus.PENDING);
+  // Incremented by the retry button: the effect starts a new verification.
+  const [attempt, setAttempt] = useState(0);
 
   // An attribute, read before the widget mounts: configure() comes too late to
   // hide its checkbox or to stop it from recording pointer and scroll events.
@@ -36,13 +38,16 @@ export default function AltchaCaptcha({ challengeUrl, onChange }: Props) {
         onStatus: setStatus,
         onPayload: onChange,
       }),
-    [onChange],
+    [onChange, attempt],
   );
 
   return (
     <div>
       <altcha-widget ref={widget} configuration={configuration} />
-      <CaptchaStatusMessage status={status} />
+      <CaptchaStatusMessage
+        status={status}
+        onRetry={() => setAttempt((previous) => previous + 1)}
+      />
     </div>
   );
 }
