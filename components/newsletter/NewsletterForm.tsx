@@ -3,9 +3,11 @@
 import { fr } from '@codegouvfr/react-dsfr';
 import Alert from '@codegouvfr/react-dsfr/Alert';
 import { useState } from 'react';
-import Captcha from '@/components/authentication/Captcha';
 import InlineInputButton from '@/components/InlineInputButton';
 import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
+import AltchaCaptcha, {
+  SITE_CHALLENGE_URL,
+} from '@/components/captcha/AltchaCaptcha';
 import { subscribeToNewsletter } from './subscribe';
 
 type Props = {
@@ -17,9 +19,8 @@ const captchaEnabled = process.env.NEXT_PUBLIC_ENABLE_CAPTCHA === 'true';
 export default function NewsletterForm({ formId = 'newsletter-form' }: Props) {
   const [captchaSolution, setCaptchaSolution] = useState<string | null>(null);
   // The captcha is mounted when the user engages with the field, not on page
-  // load (the form lives in the header modal of every page). A solution is
-  // single-use, so it is unmounted after each submit and mounted again on the
-  // next engagement.
+  // load (the form lives in the header modal of every page), and unmounted
+  // after each submit so that every submit solves a fresh challenge.
   const [captchaMounted, setCaptchaMounted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -76,7 +77,10 @@ export default function NewsletterForm({ formId = 'newsletter-form' }: Props) {
       />
       {captchaEnabled && captchaMounted && (
         <div className={fr.cx('fr-mt-1w')}>
-          <Captcha onSolved={setCaptchaSolution} />
+          <AltchaCaptcha
+            challengeUrl={SITE_CHALLENGE_URL}
+            onChange={setCaptchaSolution}
+          />
         </div>
       )}
       {feedback && (
