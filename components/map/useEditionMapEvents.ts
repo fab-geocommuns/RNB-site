@@ -17,11 +17,11 @@ import {
   LAYER_REPORTS_ICON,
   LAYER_ADS_CIRCLE,
 } from '@/components/map/useMapLayers';
+import { loadSplitCandidate } from '@/stores/edition/edition-slice';
 import { selectBuildingsAndSetMergeCandidates } from '@/stores/edition/edition-slice';
 import { selectBuildingAndSetOperationUpdate } from '@/stores/edition/edition-slice';
 import { toasterSuccess } from '@/components/contribution/toaster';
 import { displayBANPopup } from './BanLayerEvent';
-import { fetchBuilding } from '@/utils/requests';
 
 // Split and merge only make sense for an active building.
 const BDGS_SELECTABLE_LAYERS = [
@@ -170,20 +170,7 @@ export const useEditionMapEvents = (map?: maplibregl.Map) => {
                   location: [e.lngLat.lng, e.lngLat.lat],
                 }),
               );
-              // Fetch the precise shape from the API
-              fetchBuilding(rnb_id).then((building) => {
-                if (building) {
-                  dispatch(Actions.edition.setCandidateBuilding(building));
-                }
-                if (building?.shape) {
-                  dispatch(Actions.edition.setCandidateShape(building.shape));
-                }
-                if (building?.addresses) {
-                  dispatch(
-                    Actions.edition.setCandidateAddresses(building.addresses),
-                  );
-                }
-              });
+              dispatch(loadSplitCandidate(rnb_id));
             }
           }
         } else if (operation === 'merge') {

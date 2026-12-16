@@ -316,6 +316,24 @@ export const selectBuildingAndSetOperationUpdate =
     dispatch(Actions.edition.setOperation('update'));
     return building;
   };
+
+// Une réponse qui arrive après l'annulation ou un changement de candidat est ignorée.
+export const loadSplitCandidate =
+  (rnbId: string) =>
+  async (dispatch: AppDispatch, getState: () => RootState) => {
+    const building = await fetchBuilding(rnbId);
+    if (!building || getState().edition.split.splitCandidateId !== rnbId) {
+      return;
+    }
+    dispatch(Actions.edition.setCandidateBuilding(building));
+    if (building.shape) {
+      dispatch(Actions.edition.setCandidateShape(building.shape));
+    }
+    if (building.addresses) {
+      dispatch(Actions.edition.setCandidateAddresses(building.addresses));
+    }
+  };
+
 // Create d'un middleware pour réagir aux changements du store
 export const listenerMiddleware = createListenerMiddleware();
 
@@ -365,21 +383,7 @@ listenerMiddleware.startListening.withTypes<RootState, AppDispatch>()({
               location: building.point.coordinates,
             }),
           );
-          // Fetch precise shape from API
-          const fetched = await fetchBuilding(building.rnb_id);
-          if (fetched) {
-            listenerApi.dispatch(Actions.edition.setCandidateBuilding(fetched));
-          }
-          if (fetched?.shape) {
-            listenerApi.dispatch(
-              Actions.edition.setCandidateShape(fetched.shape),
-            );
-          }
-          if (fetched?.addresses) {
-            listenerApi.dispatch(
-              Actions.edition.setCandidateAddresses(fetched.addresses),
-            );
-          }
+          await listenerApi.dispatch(loadSplitCandidate(building.rnb_id));
         }
         // now we can safely unselect the building
         listenerApi.dispatch(Actions.map.unselectItem());
