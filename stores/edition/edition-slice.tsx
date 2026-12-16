@@ -51,7 +51,9 @@ export type SplitInfos = {
   // New fields for cut-based split
   cutLines: CutLine[];
   candidateShape: GeoJSON.Geometry | null;
+  candidateBuilding: SelectedBuilding | null;
   candidateAddresses: BuildingAddressType[];
+  editUnlocked: boolean;
   cutStep: 'drawing' | 'done';
 };
 
@@ -106,7 +108,9 @@ const initialState: EditionStore = {
     children: [],
     cutLines: [],
     candidateShape: null,
+    candidateBuilding: null,
     candidateAddresses: [],
+    editUnlocked: false,
     cutStep: 'drawing',
   },
   snap: {
@@ -132,7 +136,9 @@ export const editionSlice = createSlice({
       state.split.splitCandidateId = null;
       state.split.cutLines = [];
       state.split.candidateShape = null;
+      state.split.candidateBuilding = null;
       state.split.candidateAddresses = [];
+      state.split.editUnlocked = false;
       state.split.cutStep = 'drawing';
       state.isLoading = false;
       state.helpTopic = null;
@@ -180,6 +186,10 @@ export const editionSlice = createSlice({
     ) {
       state.split.splitCandidateId = action.payload.rnb_id;
       state.split.location = action.payload.location;
+      state.split.editUnlocked = false;
+    },
+    setSplitEditUnlocked(state, action: PayloadAction<boolean>) {
+      state.split.editUnlocked = action.payload;
     },
     setCurrentChildSelected(state, action: PayloadAction<number | null>) {
       state.split.selectedChildIndex = action.payload;
@@ -205,6 +215,9 @@ export const editionSlice = createSlice({
     // Cut-based split actions
     setCandidateShape(state, action: PayloadAction<GeoJSON.Geometry>) {
       state.split.candidateShape = action.payload;
+    },
+    setCandidateBuilding(state, action: PayloadAction<SelectedBuilding>) {
+      state.split.candidateBuilding = action.payload;
     },
     setCandidateAddresses(state, action: PayloadAction<BuildingAddressType[]>) {
       state.split.candidateAddresses = action.payload;
@@ -303,6 +316,24 @@ export const selectBuildingAndSetOperationUpdate =
     dispatch(Actions.edition.setOperation('update'));
     return building;
   };
+
+// Une réponse qui arrive après l'annulation ou un changement de candidat est ignorée.
+export const loadSplitCandidate =
+  (rnbId: string) =>
+  async (dispatch: AppDispatch, getState: () => RootState) => {
+    const building = await fetchBuilding(rnbId);
+    if (!building || getState().edition.split.splitCandidateId !== rnbId) {
+      return;
+    }
+    dispatch(Actions.edition.setCandidateBuilding(building));
+    if (building.shape) {
+      dispatch(Actions.edition.setCandidateShape(building.shape));
+    }
+    if (building.addresses) {
+      dispatch(Actions.edition.setCandidateAddresses(building.addresses));
+    }
+  };
+
 // Create d'un middleware pour réagir aux changements du store
 export const listenerMiddleware = createListenerMiddleware();
 
@@ -352,18 +383,7 @@ listenerMiddleware.startListening.withTypes<RootState, AppDispatch>()({
               location: building.point.coordinates,
             }),
           );
-          // Fetch precise shape from API
-          const fetched = await fetchBuilding(building.rnb_id);
-          if (fetched?.shape) {
-            listenerApi.dispatch(
-              Actions.edition.setCandidateShape(fetched.shape),
-            );
-          }
-          if (fetched?.addresses) {
-            listenerApi.dispatch(
-              Actions.edition.setCandidateAddresses(fetched.addresses),
-            );
-          }
+          await listenerApi.dispatch(loadSplitCandidate(building.rnb_id));
         }
         // now we can safely unselect the building
         listenerApi.dispatch(Actions.map.unselectItem());

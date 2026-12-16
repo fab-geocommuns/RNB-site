@@ -13,7 +13,7 @@ dotenv.config({ path: path.resolve(__dirname, '.env.test') });
 
 export default defineConfig({
   testDir: './tests',
-  testIgnore: ['**/mock-server/**'],
+  testIgnore: ['**/mock-server/**', '**/unit/**'],
   globalSetup: './tests/global-setup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
