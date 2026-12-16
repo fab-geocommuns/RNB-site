@@ -112,6 +112,11 @@ function ExternalLinks({
         'Google Maps',
         `https://www.google.com/maps/@?api=1&map_action=map&center=${lat},${lon}&zoom=19&basemap=satellite`,
       ],
+      [
+        'Google Earth',
+        // Vue 3D inclinée à 45°, à ~250 m du bâtiment.
+        `https://earth.google.com/web/@${lat},${lon},0a,250d,35y,0h,45t,0r`,
+      ],
     );
   }
   return (
