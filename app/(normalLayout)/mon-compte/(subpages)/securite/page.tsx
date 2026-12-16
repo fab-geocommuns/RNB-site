@@ -3,7 +3,7 @@ import { Notice } from '@codegouvfr/react-dsfr/Notice';
 import { redirect } from 'next/navigation';
 import SecuritySettings from './SecuritySettings';
 import pageTitle from '@/utils/pageTitle';
-import { createRnbApi } from '@/utils/rnbApi';
+import { createSessionRnbApi } from '@/utils/sessionRnbApi';
 
 export const metadata = pageTitle('Mon compte');
 
@@ -25,9 +25,10 @@ export default async function Page() {
     );
   }
 
-  const { configured } = await createRnbApi({
-    token: session.accessToken,
-  }).get<{ configured: unknown }>('/auth/mfa/status/');
+  const { configured } = await createSessionRnbApi(
+    session,
+    '/mon-compte/securite',
+  ).get<{ configured: unknown }>('/auth/mfa/status/');
   if (typeof configured !== 'boolean') {
     throw new Error('GET auth/mfa/status returned no configured flag');
   }
