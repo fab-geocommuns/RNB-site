@@ -19,3 +19,6 @@ overrides:
   # (dist/DrawAssistedRectangle.js) n'importe rien : on retire cet arbre jamais exécuté.
   "@geostarters/mapbox-gl-draw-rectangle-assisted-mode>browserify": "-"
   "@geostarters/mapbox-gl-draw-rectangle-assisted-mode>@babel/plugin-transform-modules-commonjs": "-"
+  # next 15 fige postcss 8.4.31, touché par plusieurs failles corrigées en 8.5.23.
+  # À retirer au passage à une version de next qui embarque une version corrigée.
+  "next>postcss": "8.5.34"
