@@ -27,12 +27,6 @@ importers:
       '@mapgrab/playwright':
         specifier: ^0.0.3
         version: 0.0.3(playwright@1.56.1)
-      '@private-captcha/private-captcha-js':
-        specifier: ^0.0.12
-        version: 0.0.12
-      '@private-captcha/private-captcha-react':
-        specifier: 0.0.8
-        version: 0.0.8(react@19.2.3)
       '@reduxjs/toolkit':
         specifier: ^2.8.2
         version: 2.8.2(react-redux@9.2.0(@types/react@19.1.5)(react@19.2.3)(redux@5.0.1))(react@19.2.3)
@@ -69,6 +63,12 @@ importers:
       '@vercel/analytics':
         specifier: ^1.3.1
         version: 1.5.0(next@15.5.29(@babel/core@7.29.16)(@opentelemetry/api@1.9.1)(@playwright/test@1.56.1)(@types/node@22.2.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.101.0))(react@19.2.3)
+      altcha:
+        specifier: ^3.8.0
+        version: 3.8.0
+      altcha-lib:
+        specifier: ^2.10.0
+        version: 2.10.0
       canvas-confetti:
         specifier: ^1.9.4
         version: 1.9.4
@@ -780,17 +780,6 @@ packages:
     resolution: {integrity: sha512-vSMYtL/zOcFpvJCW71Q/OEGQb7KYBPAdKh35WNSkaZA75JlAO8ED8UN6GUNTm3drWomcbcqRPFqQbLae8yBTdg==}
     engines: {node: '>=18'}
     hasBin: true
-
-  '@private-captcha/private-captcha-js-core@0.0.24':
-    resolution: {integrity: sha512-iQTIqHrGyQwqY560P1gpbZk2tDRzbyp5FgWsfXfLRCKo0jKci6MzMTwGwJFj65l3Ec//Yb1Oh8dmbddnuwazNA==}
-
-  '@private-captcha/private-captcha-js@0.0.12':
-    resolution: {integrity: sha512-iRqULokOfjtdLwJiuNeJnmT8ScBMgFW+r0vcfSR6OlaO6slOAHANQWqYRLtYLprWct2/yOdEkcfbDFVJmuYdyA==}
-
-  '@private-captcha/private-captcha-react@0.0.8':
-    resolution: {integrity: sha512-et+SwJn7gW6jp7HDkAb5tI3LnklZYnBg3hCBAu/cbaiY9jcTQgtkf1DAwnWxCtFPKH/ukr1RCemBDybCFaDkTA==}
-    peerDependencies:
-      react: ^18.0.0
 
   '@reduxjs/toolkit@2.8.2':
     resolution: {integrity: sha512-MYlOhQ0sLdw4ud48FoC5w0dH9VfWQjtCjreKwYTT3l+r427qYC5Y8PihNutepr8XrNaBUDQo9khWUwQxZaqt5A==}
@@ -2004,6 +1993,57 @@ packages:
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
 
+  altcha-lib@2.10.0:
+    resolution: {integrity: sha512-g0XjY95BVYGbXlgbX32jH7uraoKr/ZA5ePf5mWdX8KJXX+8p5mZiEmvzaSUSE3DBv1AZxNqhE9hCz8xEAyc/oQ==}
+    hasBin: true
+    peerDependencies:
+      '@fastify/cookie': ^11.0.0
+      '@fastify/cors': ^11.0.0
+      '@fastify/formbody': ^8.0.0 || ^9.0.0
+      '@nestjs/common': ^10.0.0 || ^11.0.0 || ^12.0.0
+      '@nestjs/core': ^10.0.0 || ^11.0.0 || ^12.0.0
+      '@nestjs/platform-express': ^10.0.0 || ^11.0.0 || ^12.0.0
+      '@nestjs/platform-fastify': ^10.0.0 || ^11.0.0 || ^12.0.0
+      '@sveltejs/kit': ^2.0.0 || ^3.0.0
+      cookie-parser: ^1.0.0
+      cors: ^2.0.0
+      express: ^4.0.0 || ^5.0.0
+      fastify: ^5.0.0
+      h3: ^1.15.0 || ^2.0.0
+      hono: ^4.0.0
+    peerDependenciesMeta:
+      '@fastify/cookie':
+        optional: true
+      '@fastify/cors':
+        optional: true
+      '@fastify/formbody':
+        optional: true
+      '@nestjs/common':
+        optional: true
+      '@nestjs/core':
+        optional: true
+      '@nestjs/platform-express':
+        optional: true
+      '@nestjs/platform-fastify':
+        optional: true
+      '@sveltejs/kit':
+        optional: true
+      cookie-parser:
+        optional: true
+      cors:
+        optional: true
+      express:
+        optional: true
+      fastify:
+        optional: true
+      h3:
+        optional: true
+      hono:
+        optional: true
+
+  altcha@3.8.0:
+    resolution: {integrity: sha512-Q+Nbxk775eoqf/qrO0mFP3WJpwdMYmvUgwjtH7/3HH6N3u8bOTodN0Ecp70vgLUMgfW+C+QCXcP8C4J/VMjTNw==}
+
   ansi-escapes@7.3.0:
     resolution: {integrity: sha512-BvU8nYgGQBxcmMuEeUEmNTvrMVjJNSH7RgW24vXexN4Ven6qCvy4TntnvlnwnMLTVlcRQQdbRY8NKnaIoeWDNg==}
     engines: {node: '>=18'}
@@ -2756,6 +2796,9 @@ packages:
   has-tostringtag@1.0.2:
     resolution: {integrity: sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==}
     engines: {node: '>= 0.4'}
+
+  hash-wasm@4.13.0:
+    resolution: {integrity: sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ==}
 
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
@@ -4870,15 +4913,6 @@ snapshots:
     dependencies:
       playwright: 1.56.1
 
-  '@private-captcha/private-captcha-js-core@0.0.24': {}
-
-  '@private-captcha/private-captcha-js@0.0.12': {}
-
-  '@private-captcha/private-captcha-react@0.0.8(react@19.2.3)':
-    dependencies:
-      '@private-captcha/private-captcha-js-core': 0.0.24
-      react: 19.2.3
-
   '@reduxjs/toolkit@2.8.2(react-redux@9.2.0(@types/react@19.1.5)(react@19.2.3)(redux@5.0.1))(react@19.2.3)':
     dependencies:
       '@standard-schema/spec': 1.0.0
@@ -6772,6 +6806,12 @@ snapshots:
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
 
+  altcha-lib@2.10.0: {}
+
+  altcha@3.8.0:
+    dependencies:
+      hash-wasm: 4.13.0
+
   ansi-escapes@7.3.0:
     dependencies:
       environment: 1.1.0
@@ -7668,6 +7708,8 @@ snapshots:
   has-tostringtag@1.0.2:
     dependencies:
       has-symbols: 1.1.0
+
+  hash-wasm@4.13.0: {}
 
   hasown@2.0.4:
     dependencies:
