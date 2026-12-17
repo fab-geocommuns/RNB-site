@@ -80,6 +80,7 @@ import {
 import { isTextEntry } from '@/utils/verification/shortcuts';
 import logo from '@/public/images/logo.png';
 import {
+  TOOL_NAME,
   VIEW_SLUGS,
   VIEW_TITLES,
   viewDocumentTitle,
@@ -1014,7 +1015,7 @@ export default function VerificationWorkspace() {
           className="fr-text--lg fr-text--bold fr-mb-0"
           style={{ whiteSpace: 'nowrap' }}
         >
-          Vérification de bâtiments
+          {TOOL_NAME}
         </h1>
         <MainNavigation
           id="verification-views"

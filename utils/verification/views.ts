@@ -7,6 +7,10 @@ export const VIEW_SLUGS = {
   validation: 'validation',
 } as const satisfies Record<VerificationView, string>;
 
+// Nom de l'outil : « bâti » + « -scope », l'instrument pour regarder les
+// bâtiments de près (clin d'œil au bathyscaphe).
+export const TOOL_NAME = 'Bâtiscope';
+
 // Titre d'onglet de chaque vue (métadonnées serveur et changement de vue
 // dans la page).
 export const VIEW_TITLES = {
@@ -15,7 +19,7 @@ export const VIEW_TITLES = {
 } as const satisfies Record<VerificationView, string>;
 
 export function viewDocumentTitle(view: VerificationView): string {
-  return `${VIEW_TITLES[view]} · Vérification de bâtiments | Référentiel National des Bâtiments`;
+  return `${VIEW_TITLES[view]} · ${TOOL_NAME} | Référentiel National des Bâtiments`;
 }
 
 export type ViewSlug = (typeof VIEW_SLUGS)[VerificationView];

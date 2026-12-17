@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import pageTitle from '@/utils/pageTitle';
 import { hasAccess } from '@/app/(outil)/verification/access';
 import VerificationWorkspace from '@/components/verification/VerificationWorkspace';
+import { TOOL_NAME } from '@/utils/verification/views';
 
 // Outil interne : vérifier à l'œil une liste de bâtiments importée depuis un
 // CSV (colonne rnb_id). Rien n'est écrit côté API, les verdicts restent dans
@@ -13,7 +14,7 @@ import VerificationWorkspace from '@/components/verification/VerificationWorkspa
 export async function generateMetadata(): Promise<Metadata> {
   const robots = { index: false, follow: false };
   if (!(await hasAccess())) return { title: 'Page non trouvée | RNB', robots };
-  return pageTitle('Vérification de bâtiments', { robots });
+  return pageTitle(TOOL_NAME, { robots });
 }
 
 export default async function VerificationPage() {
