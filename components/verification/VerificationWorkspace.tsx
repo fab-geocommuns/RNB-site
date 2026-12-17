@@ -19,6 +19,7 @@ import { Badge } from '@codegouvfr/react-dsfr/Badge';
 import { Button } from '@codegouvfr/react-dsfr/Button';
 import { Checkbox } from '@codegouvfr/react-dsfr/Checkbox';
 import { Input } from '@codegouvfr/react-dsfr/Input';
+import { MainNavigation } from '@codegouvfr/react-dsfr/MainNavigation';
 import { createModal } from '@codegouvfr/react-dsfr/Modal';
 import { RadioButtons } from '@codegouvfr/react-dsfr/RadioButtons';
 import {
@@ -78,8 +79,9 @@ import {
 } from '@/utils/verification/session';
 import { isTextEntry } from '@/utils/verification/shortcuts';
 import logo from '@/public/images/logo.png';
-import styles from '@/styles/verification.module.scss';
 import {
+  VIEW_SLUGS,
+  VIEW_TITLES,
   viewDocumentTitle,
   viewFromPath,
   viewPath,
@@ -996,7 +998,7 @@ export default function VerificationWorkspace() {
           display: 'flex',
           alignItems: 'center',
           gap: fr.spacing('4v'),
-          padding: `${fr.spacing('1v')} ${fr.spacing('4v')}`,
+          padding: `0 ${fr.spacing('4v')}`,
           borderBottom: `1px solid ${border}`,
           background: fr.colors.decisions.background.default.grey.default,
         }}
@@ -1014,28 +1016,27 @@ export default function VerificationWorkspace() {
         >
           Vérification de bâtiments
         </h1>
-        <SegmentedControl
-          hideLegend
-          legend="Vue"
-          small
-          className={styles.viewSwitch}
-          classes={{
-            elements: styles.viewSwitchElements,
-            'element-each': styles.viewSwitchElement,
-          }}
-          segments={
-            (Object.keys(VIEWS) as ViewId[]).map((id) => ({
-              label: VIEWS[id],
-              nativeInputProps: {
-                checked: view === id,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-                  changeView(id);
-                  // Rend les flèches à la navigation entre cas.
-                  e.currentTarget.blur();
-                },
+        <MainNavigation
+          id="verification-views"
+          style={{ flex: 1, minWidth: 0 }}
+          items={(Object.keys(VIEW_SLUGS) as ViewId[]).map((id) => ({
+            text: VIEW_TITLES[id],
+            isActive: view === id,
+            linkProps: {
+              href: viewPath(id) + (rnbId ? `?q=${rnbId}` : ''),
+              onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+                // Ctrl, Cmd, Maj, clic milieu : nouvel onglet, comme un lien.
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) {
+                  return;
+                }
+                // Changement de vue dans la page, sans recharger les cartes.
+                e.preventDefault();
+                changeView(id);
+                // Rend les flèches à la navigation entre cas.
+                e.currentTarget.blur();
               },
-            })) as unknown as SegmentedControlProps['segments']
-          }
+            },
+          }))}
         />
         <div
           style={{
