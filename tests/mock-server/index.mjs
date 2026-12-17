@@ -338,6 +338,10 @@ const server = createServer((req, res) => {
     return;
   }
   if (method === 'GET' && path === '/api/alpha/notifications/preferences/') {
+    // Token revoked by the back (cf. tests/session-expired.spec.ts)
+    if (req.headers.authorization === 'Token jeton-revoque') {
+      return json(res, 401, { detail: 'Token invalide.' });
+    }
     return json(res, 200, { subscribed: true });
   }
   // Server-side read of /mon-compte/securite (cf. tests/mfa-security.spec.ts):

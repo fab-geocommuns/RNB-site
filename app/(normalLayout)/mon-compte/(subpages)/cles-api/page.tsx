@@ -10,7 +10,7 @@ import CopyButton from '@/components/CopyButton';
 import { Notice } from '@codegouvfr/react-dsfr/Notice';
 import Link from 'next/link';
 import pageTitle from '@/utils/pageTitle';
-import { createRnbApi } from '@/utils/rnbApi';
+import { createSessionRnbApi } from '@/utils/sessionRnbApi';
 
 export const metadata = pageTitle('Mon compte');
 
@@ -21,9 +21,10 @@ export default async function Page() {
     redirect('/connexion?redirect=/mon-compte/cles-api');
   }
 
-  const data = await createRnbApi({ token: session.accessToken }).get<any>(
-    '/auth/users/me/tokens',
-  );
+  const data = await createSessionRnbApi(
+    session,
+    '/mon-compte/cles-api',
+  ).get<any>('/auth/users/me/tokens');
 
   return (
     <>

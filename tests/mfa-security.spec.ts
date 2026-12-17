@@ -684,11 +684,25 @@ test.describe('Sécurité dans Mon compte', () => {
     expect(await getSession(page)).toEqual({});
   });
 
+  // Token revoked by the back (MFA confirmed elsewhere, password reset…)
+  test('jeton refusé par l’API : fin de session et retour à la connexion', async ({
+    page,
+    auth,
+  }) => {
+    await auth.signIn({ username: 'mfa', accessToken: 'jeton-inconnu' });
+
+    await page.goto(PAGE_PATH);
+
+    await page.waitForURL(
+      (url) =>
+        url.pathname === '/connexion' &&
+        url.searchParams.get('redirect') === PAGE_PATH &&
+        url.searchParams.get('session') === 'expiree',
+    );
+    expect(await getSession(page)).toEqual({});
+  });
+
   for (const { failure, user } of [
-    {
-      failure: 'jeton refusé par l’API',
-      user: { username: 'mfa', accessToken: 'jeton-inconnu' },
-    },
     {
       failure: 'réponse sans état',
       user: { username: 'mfa', accessToken: 'jeton-etat-illisible' },

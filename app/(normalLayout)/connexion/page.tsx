@@ -4,6 +4,11 @@ import { headers } from 'next/headers';
 import pageTitle from '@/utils/pageTitle';
 import styles from '@/styles/login.module.scss';
 import AuthBlock from '@/components/authentication/AuthBlock';
+import { Alert } from '@codegouvfr/react-dsfr/Alert';
+import {
+  SESSION_EXPIRED_PARAM,
+  SESSION_EXPIRED_VALUE,
+} from '@/utils/sessionExpired';
 
 export const metadata = pageTitle('Se connecter');
 
@@ -17,7 +22,10 @@ export default async function ConnexionPage({
     redirect('/edition');
   }
 
-  const redirectUrl = (await searchParams).redirect as string | undefined;
+  const params = await searchParams;
+  const redirectUrl = params.redirect as string | undefined;
+  const sessionExpired =
+    params[SESSION_EXPIRED_PARAM] === SESSION_EXPIRED_VALUE;
   const headersList = await headers();
 
   if (redirectUrl) {
@@ -47,6 +55,15 @@ export default async function ConnexionPage({
             <div
               className={`fr-container ${styles.shell} fr-px-md-12v fr-py-10v fr-py-md-14v`}
             >
+              {sessionExpired && (
+                <Alert
+                  className="fr-mb-6v"
+                  severity="info"
+                  title="Votre session a expiré"
+                  description="Reconnectez-vous pour continuer."
+                  small={false}
+                />
+              )}
               <AuthBlock mode="login" />
             </div>
           </div>

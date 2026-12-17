@@ -120,15 +120,42 @@ export async function rnbApiRequest<T = unknown>(
 
 type BodylessOptions = Omit<RnbApiRequestOptions, 'method' | 'body'>;
 
-export function createRnbApi(
-  defaults: Pick<RnbApiRequestOptions, 'token'> = {},
-) {
-  const request = <T>(path: string, options: RnbApiRequestOptions) =>
-    rnbApiRequest<T>(path, {
-      ...options,
-      // Un `token: undefined` passé à l'appel ne doit pas effacer celui du client.
-      token: options.token ?? defaults.token,
-    });
+export const SESSION_EXPIRED_MESSAGE =
+  'Votre session a expiré. Reconnectez-vous pour continuer.';
+
+// 401 d'un appel authentifié : le back ne reconnaît plus le token (révoqué
+// après une confirmation MFA, un changement de mot de passe…). Un 401 qui porte
+// un code d'erreur (`mfa_required`, `mfa_invalid`…) est un refus attendu de
+// `/login/` ou `/auth/mfa/*`, pas une session morte.
+export function isSessionExpiredError(error: unknown): error is RnbApiError {
+  if (!(error instanceof RnbApiError) || error.status !== 401) return false;
+  const { data } = error;
+  return !(data && typeof data === 'object' && 'error' in data);
+}
+
+export type RnbApiClientOptions = Pick<RnbApiRequestOptions, 'token'> & {
+  // Appelé quand un appel authentifié reçoit un 401 de token révoqué, avant de
+  // lever l'erreur. Peut lui-même lever (`redirect()` côté serveur).
+  onSessionExpired?: () => void;
+};
+
+export function createRnbApi({
+  onSessionExpired,
+  ...defaults
+}: RnbApiClientOptions = {}) {
+  const request = async <T>(path: string, options: RnbApiRequestOptions) => {
+    // Un `token: undefined` passé à l'appel ne doit pas effacer celui du client.
+    const token = options.token ?? defaults.token;
+    try {
+      return await rnbApiRequest<T>(path, { ...options, token });
+    } catch (error) {
+      if (token && isSessionExpiredError(error)) {
+        onSessionExpired?.();
+        throw new RnbApiError(401, SESSION_EXPIRED_MESSAGE, error.data);
+      }
+      throw error;
+    }
+  };
 
   return {
     get: <T>(path: string, options?: BodylessOptions) =>
