@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { lookup } from '@/components/verification/useBuildingAddresses';
+import {
+  addressesOverlay,
+  lookup,
+  NearbyAddress,
+} from '@/components/verification/useBuildingAddresses';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -41,5 +45,29 @@ describe('recherche BAN d’une adresse liée', () => {
       status: 'found',
       detail: { certifie: true },
     });
+  });
+});
+
+describe('couche des adresses proches', () => {
+  const nearby = (id: string, certified: boolean | null): NearbyAddress => ({
+    id,
+    label: `${id} Rue Test`,
+    position: [0, 0],
+    distance: 10,
+    certified,
+  });
+
+  it('distingue les adresses proches certifiées des autres', () => {
+    const overlay = addressesOverlay([0, 0], {
+      loading: false,
+      linked: [],
+      nearby: [nearby('1', true), nearby('2', false), nearby('3', null)],
+      nearbyError: false,
+    });
+    expect(overlay.features.map((f) => f.properties?.kind)).toEqual([
+      'nearby-certified',
+      'nearby',
+      'nearby',
+    ]);
   });
 });

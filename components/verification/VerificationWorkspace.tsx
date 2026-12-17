@@ -307,8 +307,9 @@ function Legend({
                 certifiée
               </li>
               <li>
-                <Dot color={ADDRESS_COLORS.nearby} /> Adresse BAN proche, non
-                liée
+                Adresse BAN proche, non liée (petit point) :{' '}
+                <Dot color={ADDRESS_COLORS['nearby-certified']} /> certifiée{' '}
+                <Dot color={ADDRESS_COLORS.nearby} /> non certifiée ou inconnue
               </li>
               <li>
                 <span style={{ color: ADDRESS_COLORS.link }}>- - -</span> Lien
