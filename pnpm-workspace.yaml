@@ -2,7 +2,6 @@ minimumReleaseAge: 2880 # 2 days
 minimumReleaseAgeExclude: ['react', 'react-dom', 'next', '@next/env']
 trustPolicy: no-downgrade
 trustPolicyExclude:
-  - semver@6.3.1 # https://github.com/pnpm/pnpm/issues/10202
   # eslint-import-resolver-typescript 3.10.1 (dépendance d'eslint-config-next) est publié
   # sans attestation de provenance alors que des versions antérieures en avaient une.
   # Cette version exacte était déjà dans le lockfile et en production avant l'ajout de
@@ -22,3 +21,6 @@ overrides:
   # next 15 fige postcss 8.4.31, touché par plusieurs failles corrigées en 8.5.23.
   # À retirer au passage à une version de next qui embarque une version corrigée.
   "next>postcss": "8.5.34"
+  # @sentry/bundler-plugins 10.x demande glob ^13.0.6, touché par deux failles corrigées en 14.0.6.
+  # À retirer au passage à @sentry/nextjs 11.22 ou plus, qui demande glob ^14.0.6.
+  "@sentry/bundler-plugins>glob": "14.0.6"
