@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+import Link from 'next/link';
 import {
   Fragment,
   useCallback,
@@ -74,6 +76,8 @@ import {
   VerificationView,
 } from '@/utils/verification/session';
 import { isTextEntry } from '@/utils/verification/shortcuts';
+import logo from '@/public/images/logo.png';
+import styles from '@/styles/verification.module.scss';
 
 const VERDICT_SEVERITY = {
   demoli: 'error',
@@ -397,6 +401,7 @@ function ShortcutsHelp({ verdictCount }: { verdictCount: number }) {
 
 function Pane({
   title,
+  hideTitle = false,
   actions,
   scroll = false,
   loading = false,
@@ -406,6 +411,8 @@ function Pane({
   children,
 }: {
   title: React.ReactNode;
+  // Titre lu par les lecteurs d'écran seulement : l'en-tête manque de place.
+  hideTitle?: boolean;
   actions?: React.ReactNode;
   // Contenu texte (pas une carte) : défile, avec une marge intérieure.
   scroll?: boolean;
@@ -425,7 +432,7 @@ function Pane({
         flexDirection: 'column',
         minHeight: 0,
         gridColumn: maximized ? '1 / -1' : undefined,
-        gridRow: maximized ? '2 / -1' : undefined,
+        gridRow: maximized ? '1 / -1' : undefined,
         border: `1px solid ${fr.colors.decisions.border.default.grey.default}`,
       }}
     >
@@ -449,7 +456,9 @@ function Pane({
         }}
       >
         <h2
-          className="fr-text--sm fr-text--bold fr-mb-0"
+          className={
+            hideTitle ? 'fr-sr-only' : 'fr-text--sm fr-text--bold fr-mb-0'
+          }
           style={actions ? { whiteSpace: 'nowrap' } : undefined}
         >
           {title}
@@ -472,6 +481,7 @@ function Pane({
               iconId={
                 maximized ? 'ri-fullscreen-exit-line' : 'ri-fullscreen-line'
               }
+              style={{ flexShrink: 0 }}
               title={
                 maximized
                   ? 'Réduire la carte (Échap)'
@@ -592,7 +602,7 @@ function ValidationLayersControls({
         classes={{ content: 'fr-mb-0', inputGroup: 'fr-mb-0' }}
         options={[
           {
-            label: 'Bâtiments RNB',
+            label: 'Bâtiments',
             nativeInputProps: {
               checked: value.rnbBuildings,
               onChange: (e) => {
@@ -616,7 +626,7 @@ function ValidationLayersControls({
       <Select
         label={null}
         className="fr-mb-0"
-        style={{ minWidth: 0 }}
+        style={{ minWidth: '6.5rem' }}
         nativeSelectProps={{
           value: value.background,
           onChange: (e) => {
@@ -950,388 +960,63 @@ export default function VerificationWorkspace() {
   if (!ready) return null;
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flex: '1 1 0',
-        minHeight: 0,
-        height: 'calc(100vh - 8rem)',
-      }}
-    >
-      <aside
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+      <header
         style={{
-          width: '25rem',
-          flexShrink: 0,
-          overflowY: 'auto',
-          padding: fr.spacing('4v'),
           display: 'flex',
-          flexDirection: 'column',
+          alignItems: 'center',
           gap: fr.spacing('4v'),
-          borderRight: `1px solid ${border}`,
+          padding: `${fr.spacing('1v')} ${fr.spacing('4v')}`,
+          borderBottom: `1px solid ${border}`,
           background: fr.colors.decisions.background.default.grey.default,
         }}
       >
-        <header>
-          <h1 className="fr-h5 fr-mb-2v">Vérification de bâtiments</h1>
-          <BuildingSearch onSelect={setOffListRnbId} />
-        </header>
-
-        {session ? (
-          <Block>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: fr.spacing('2v'),
-              }}
-            >
-              <p
-                className="fr-text--sm fr-text--bold fr-mb-0"
-                title={session.fileName}
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {session.fileName}
-              </p>
-              <Button
-                size="small"
-                priority="secondary"
-                iconId="fr-icon-download-line"
-                onClick={onExport}
-              >
-                Exporter
-              </Button>
-            </div>
-            <Progress done={doneCount} total={total} />
-            <p
-              className="fr-text--xs fr-mb-0"
-              style={{
-                color: unexported
-                  ? fr.colors.decisions.text.default.warning.default
-                  : mention,
-              }}
-            >
-              {unexported
-                ? `${unexported} cas modifié${unexported > 1 ? 's' : ''} depuis le dernier export`
-                : 'Tout est exporté'}
-            </p>
-            <div
-              className="fr-mt-2v"
-              style={{
-                display: 'flex',
-                gap: fr.spacing('2v'),
-                alignItems: 'center',
-              }}
-            >
-              <Button
-                size="small"
-                priority="secondary"
-                iconId="fr-icon-arrow-left-line"
-                title="Cas précédent (←)"
-                disabled={current === 0 && !isOffList}
-                onClick={() => goTo(isOffList ? current : current - 1)}
-              />
-              <Select
-                label={null}
-                className="fr-mb-0"
-                style={{ flex: 1 }}
-                nativeSelectProps={{
-                  value: current,
-                  onChange: (e) => goTo(Number(e.target.value)),
-                  'aria-label': 'Cas',
-                }}
-              >
-                {session.table.rows.map((_, i) => (
-                  <option key={i} value={i}>
-                    {i + 1}. {rnbIdOf(session, i)}
-                    {session.results[i].verdict
-                      ? ` · ${session.results[i].verdict}`
-                      : ''}
-                  </option>
-                ))}
-              </Select>
-              <Button
-                size="small"
-                priority="secondary"
-                iconId="fr-icon-arrow-right-line"
-                title="Cas suivant (→)"
-                disabled={
-                  current === session.table.rows.length - 1 && !isOffList
-                }
-                onClick={() => goTo(isOffList ? current : current + 1)}
-              />
-            </div>
-          </Block>
-        ) : (
-          <Block>
-            <Upload
-              label="Importer une liste de cas (CSV)"
-              hint="Une ligne par cas, avec au moins une colonne rnb_id."
-              nativeInputProps={{
-                accept: '.csv,text/csv',
-                onChange: (e) => {
-                  onImport(e.target.files?.[0]);
-                  // Permet de rechoisir le même fichier (après « Annuler »).
-                  e.target.value = '';
+        <Link
+          href="/"
+          title="Accueil du RNB"
+          style={{ display: 'flex', backgroundImage: 'none', flexShrink: 0 }}
+        >
+          <Image src={logo} alt="RNB" height={32} />
+        </Link>
+        <h1
+          className="fr-text--lg fr-text--bold fr-mb-0"
+          style={{ whiteSpace: 'nowrap' }}
+        >
+          Vérification de bâtiments
+        </h1>
+        <SegmentedControl
+          hideLegend
+          legend="Vue"
+          small
+          className={styles.viewSwitch}
+          classes={{
+            elements: styles.viewSwitchElements,
+            'element-each': styles.viewSwitchElement,
+          }}
+          segments={
+            (Object.keys(VIEWS) as ViewId[]).map((id) => ({
+              label: VIEWS[id],
+              nativeInputProps: {
+                checked: view === id,
+                onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                  changeView(id);
+                  // Rend les flèches à la navigation entre cas.
+                  e.currentTarget.blur();
                 },
-              }}
-            />
-          </Block>
-        )}
-
-        {importError && (
-          <Alert severity="error" small description={importError} />
-        )}
-        {storageError && (
-          <Alert
-            severity="warning"
-            small
-            description="Sauvegarde dans le navigateur impossible : exportez avant de fermer la page."
-          />
-        )}
-        {isOffList && (
-          <Alert
-            severity="info"
-            small
-            description={
-              session ? (
-                <>
-                  Bâtiment hors liste, consultation seule.{' '}
-                  <button
-                    type="button"
-                    className="fr-link fr-link--sm"
-                    onClick={() => goTo(current)}
-                  >
-                    Revenir au cas {current + 1}
-                  </button>
-                </>
-              ) : (
-                'Consultation seule : importez une liste pour saisir des verdicts.'
-              )
-            }
-          />
-        )}
-
-        {caseData.loading && (
-          <p className="fr-text--sm fr-mb-0">Chargement du bâtiment…</p>
-        )}
-        {caseData.error && (
-          <Alert severity="error" small description={caseData.error} />
-        )}
-        {caseData.building && (
-          <BuildingSummary
-            building={caseData.building}
-            center={caseData.center}
-            verdictBadge={
-              !isOffList && result ? (
-                <VerdictBadge verdict={result.verdict} />
-              ) : null
-            }
-          />
-        )}
-
-        {session && result && !isOffList && (
-          <Block highlighted>
-            {verdicts.length <= 5 ? (
-              <SegmentedControl
-                legend="Verdict"
-                small
-                segments={
-                  verdicts.map((v, i) => ({
-                    label: `${v} (${i + 1})`,
-                    nativeInputProps: {
-                      checked: result.verdict === v,
-                      onChange: () => setVerdict(v),
-                    },
-                  })) as unknown as SegmentedControlProps['segments']
-                }
-              />
-            ) : (
-              <RadioButtons
-                legend="Verdict"
-                orientation="horizontal"
-                small
-                options={verdicts.map((v, i) => ({
-                  label: `${v} (${i + 1})`,
-                  nativeInputProps: {
-                    checked: result.verdict === v,
-                    onChange: () => setVerdict(v),
-                  },
-                }))}
-              />
-            )}
-            <Input
-              className="fr-mt-3v fr-mb-2v"
-              label="Commentaire"
-              textArea
-              nativeTextAreaProps={{
-                ref: commentRef,
-                rows: 2,
-                value: result.commentaire,
-                onChange: (e) => updateResult({ commentaire: e.target.value }),
-                onKeyDown: (e) => {
-                  if (e.key === 'Escape') e.currentTarget.blur();
-                },
-              }}
-            />
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: fr.spacing('2v'),
-              }}
-            >
-              <Button
-                size="small"
-                priority="tertiary no outline"
-                disabled={!result.verdict && !result.commentaire}
-                onClick={() => updateResult({ verdict: '', commentaire: '' })}
-              >
-                Effacer
-              </Button>
-              <Button
-                size="small"
-                iconId="fr-icon-arrow-right-line"
-                iconPosition="right"
-                disabled={isLast}
-                onClick={() => goTo(current + 1)}
-              >
-                Cas suivant
-              </Button>
-            </div>
-            {isLast && result.verdict && (
-              <Alert
-                className="fr-mt-3v"
-                severity={doneCount === total ? 'success' : 'info'}
-                small
-                description={
-                  <>
-                    Fin de la liste ·{' '}
-                    {doneCount === total
-                      ? 'tous les cas ont un verdict.'
-                      : `${total - doneCount} cas sans verdict.`}{' '}
-                    <button
-                      type="button"
-                      className="fr-link fr-link--sm"
-                      onClick={onExport}
-                    >
-                      Exporter
-                    </button>
-                  </>
-                }
-              />
-            )}
-            <p
-              className="fr-text--xs fr-mt-2v fr-mb-0"
-              style={{ color: mention }}
-            >
-              {autoAdvance ? 'Un verdict passe au cas suivant · ' : ''}
-              <button
-                type="button"
-                className="fr-link fr-link--sm"
-                onClick={() => settingsModal.open()}
-              >
-                Modifier les verdicts
-              </button>
-              {' · Raccourcis : touche '}
-              <button
-                type="button"
-                className="fr-link fr-link--sm"
-                onClick={() => shortcutsModal.open()}
-              >
-                ?
-              </button>
-            </p>
-          </Block>
-        )}
-
-        {(caseData.building || session) && (
-          <div className="fr-accordions-group">
-            {session && result && !isOffList && (
-              <Accordion label="Données de la ligne">
-                <dl
-                  className="fr-text--sm fr-mb-0"
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'minmax(7rem, max-content) 1fr',
-                    gap: `${fr.spacing('1v')} ${fr.spacing('3v')}`,
-                    margin: 0,
-                  }}
-                >
-                  {session.table.header.map((name, i) => (
-                    <Fragment key={name + i}>
-                      <dt style={{ color: mention }}>{name}</dt>
-                      <dd style={{ margin: 0, wordBreak: 'break-all' }}>
-                        {session.table.rows[current][i] || '—'}
-                      </dd>
-                    </Fragment>
-                  ))}
-                </dl>
-              </Accordion>
-            )}
-            {caseData.building && (
-              <BuildingDetails
-                rnbId={caseData.building.rnb_id}
-                center={caseData.center}
-                reports={mapReports}
-              />
-            )}
-          </div>
-        )}
-      </aside>
-
-      {rnbId ? (
+              },
+            })) as unknown as SegmentedControlProps['segments']
+          }
+        />
         <div
           style={{
-            flex: 1,
-            position: 'relative',
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gridTemplateRows: 'auto 1fr 1fr',
-            gap: fr.spacing('1v'),
-            padding: fr.spacing('1v'),
-            minWidth: 0,
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: fr.spacing('2v'),
           }}
         >
-          <div
-            style={{
-              gridColumn: '1 / -1',
-              display: 'flex',
-              alignItems: 'center',
-              gap: fr.spacing('3v'),
-              padding: `0 ${fr.spacing('1v')}`,
-            }}
-          >
-            <SegmentedControl
-              hideLegend
-              legend="Vue"
-              small
-              segments={
-                (Object.keys(VIEWS) as ViewId[]).map((id) => ({
-                  label: VIEWS[id],
-                  nativeInputProps: {
-                    checked: view === id,
-                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-                      changeView(id);
-                      // Rend les flèches à la navigation entre cas.
-                      e.currentTarget.blur();
-                    },
-                  },
-                })) as unknown as SegmentedControlProps['segments']
-              }
-            />
-            <div
-              style={{
-                marginLeft: 'auto',
-                display: 'flex',
-                alignItems: 'center',
-                gap: fr.spacing('2v'),
-              }}
-            >
+          {rnbId && (
+            <>
               <Button
                 size="small"
                 priority="tertiary"
@@ -1363,186 +1048,536 @@ export default function VerificationWorkspace() {
               >
                 Légende
               </Button>
-              {session && (
-                <Button
-                  size="small"
-                  priority="tertiary"
-                  iconId="fr-icon-settings-5-line"
-                  nativeButtonProps={settingsModal.buttonProps}
-                >
-                  Réglages
-                </Button>
-              )}
-              <Button
-                size="small"
-                priority="tertiary"
-                iconId="fr-icon-question-line"
-                title="Raccourcis clavier (touche ?)"
-                nativeButtonProps={shortcutsModal.buttonProps}
-              />
-            </div>
-          </div>
-          {legendOpen && (
-            <section
-              id="verification-legend"
-              aria-label="Légende des cartes"
-              style={{
-                position: 'absolute',
-                top: '3rem',
-                right: fr.spacing('2v'),
-                zIndex: 2,
-                width: '24rem',
-                maxHeight: 'calc(100% - 4rem)',
-                overflowY: 'auto',
-                padding: fr.spacing('3v'),
-                background: fr.colors.decisions.background.default.grey.default,
-                border: `1px solid ${border}`,
-                boxShadow: '0 2px 6px rgba(0, 0, 18, 0.16)',
-              }}
+            </>
+          )}
+          {session && (
+            <Button
+              size="small"
+              priority="tertiary"
+              iconId="fr-icon-settings-5-line"
+              nativeButtonProps={settingsModal.buttonProps}
             >
+              Réglages
+            </Button>
+          )}
+          <Button
+            size="small"
+            priority="tertiary"
+            iconId="fr-icon-question-line"
+            title="Raccourcis clavier (touche ?)"
+            nativeButtonProps={shortcutsModal.buttonProps}
+          />
+        </div>
+        <Link
+          href="/mon-compte"
+          className="fr-link fr-link--sm fr-icon-account-circle-line fr-link--icon-left"
+          style={{ flexShrink: 0 }}
+        >
+          Mon compte
+        </Link>
+      </header>
+      <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <aside
+          style={{
+            width: '25rem',
+            flexShrink: 0,
+            overflowY: 'auto',
+            padding: fr.spacing('4v'),
+            display: 'flex',
+            flexDirection: 'column',
+            gap: fr.spacing('4v'),
+            borderRight: `1px solid ${border}`,
+            background: fr.colors.decisions.background.default.grey.default,
+          }}
+        >
+          <BuildingSearch onSelect={setOffListRnbId} />
+
+          {session ? (
+            <Block>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  marginBottom: fr.spacing('2v'),
+                  gap: fr.spacing('2v'),
                 }}
               >
-                <h2 className="fr-text--sm fr-text--bold fr-mb-0">
-                  Légende des cartes
-                </h2>
+                <p
+                  className="fr-text--sm fr-text--bold fr-mb-0"
+                  title={session.fileName}
+                  style={{
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {session.fileName}
+                </p>
+                <Button
+                  size="small"
+                  priority="secondary"
+                  iconId="fr-icon-download-line"
+                  onClick={onExport}
+                >
+                  Exporter
+                </Button>
+              </div>
+              <Progress done={doneCount} total={total} />
+              <p
+                className="fr-text--xs fr-mb-0"
+                style={{
+                  color: unexported
+                    ? fr.colors.decisions.text.default.warning.default
+                    : mention,
+                }}
+              >
+                {unexported
+                  ? `${unexported} cas modifié${unexported > 1 ? 's' : ''} depuis le dernier export`
+                  : 'Tout est exporté'}
+              </p>
+              <div
+                className="fr-mt-2v"
+                style={{
+                  display: 'flex',
+                  gap: fr.spacing('2v'),
+                  alignItems: 'center',
+                }}
+              >
+                <Button
+                  size="small"
+                  priority="secondary"
+                  iconId="fr-icon-arrow-left-line"
+                  title="Cas précédent (←)"
+                  disabled={current === 0 && !isOffList}
+                  onClick={() => goTo(isOffList ? current : current - 1)}
+                />
+                <Select
+                  label={null}
+                  className="fr-mb-0"
+                  style={{ flex: 1 }}
+                  nativeSelectProps={{
+                    value: current,
+                    onChange: (e) => goTo(Number(e.target.value)),
+                    'aria-label': 'Cas',
+                  }}
+                >
+                  {session.table.rows.map((_, i) => (
+                    <option key={i} value={i}>
+                      {i + 1}. {rnbIdOf(session, i)}
+                      {session.results[i].verdict
+                        ? ` · ${session.results[i].verdict}`
+                        : ''}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  size="small"
+                  priority="secondary"
+                  iconId="fr-icon-arrow-right-line"
+                  title="Cas suivant (→)"
+                  disabled={
+                    current === session.table.rows.length - 1 && !isOffList
+                  }
+                  onClick={() => goTo(isOffList ? current : current + 1)}
+                />
+              </div>
+            </Block>
+          ) : (
+            <Block>
+              <Upload
+                label="Importer une liste de cas (CSV)"
+                hint="Une ligne par cas, avec au moins une colonne rnb_id."
+                nativeInputProps={{
+                  accept: '.csv,text/csv',
+                  onChange: (e) => {
+                    onImport(e.target.files?.[0]);
+                    // Permet de rechoisir le même fichier (après « Annuler »).
+                    e.target.value = '';
+                  },
+                }}
+              />
+            </Block>
+          )}
+
+          {importError && (
+            <Alert severity="error" small description={importError} />
+          )}
+          {storageError && (
+            <Alert
+              severity="warning"
+              small
+              description="Sauvegarde dans le navigateur impossible : exportez avant de fermer la page."
+            />
+          )}
+          {isOffList && (
+            <Alert
+              severity="info"
+              small
+              description={
+                session ? (
+                  <>
+                    Bâtiment hors liste, consultation seule.{' '}
+                    <button
+                      type="button"
+                      className="fr-link fr-link--sm"
+                      onClick={() => goTo(current)}
+                    >
+                      Revenir au cas {current + 1}
+                    </button>
+                  </>
+                ) : (
+                  'Consultation seule : importez une liste pour saisir des verdicts.'
+                )
+              }
+            />
+          )}
+
+          {caseData.loading && (
+            <p className="fr-text--sm fr-mb-0">Chargement du bâtiment…</p>
+          )}
+          {caseData.error && (
+            <Alert severity="error" small description={caseData.error} />
+          )}
+          {caseData.building && (
+            <BuildingSummary
+              building={caseData.building}
+              center={caseData.center}
+              verdictBadge={
+                !isOffList && result ? (
+                  <VerdictBadge verdict={result.verdict} />
+                ) : null
+              }
+            />
+          )}
+
+          {session && result && !isOffList && (
+            <Block highlighted>
+              {verdicts.length <= 5 ? (
+                <SegmentedControl
+                  legend="Verdict"
+                  small
+                  segments={
+                    verdicts.map((v, i) => ({
+                      label: `${v} (${i + 1})`,
+                      nativeInputProps: {
+                        checked: result.verdict === v,
+                        onChange: () => setVerdict(v),
+                      },
+                    })) as unknown as SegmentedControlProps['segments']
+                  }
+                />
+              ) : (
+                <RadioButtons
+                  legend="Verdict"
+                  orientation="horizontal"
+                  small
+                  options={verdicts.map((v, i) => ({
+                    label: `${v} (${i + 1})`,
+                    nativeInputProps: {
+                      checked: result.verdict === v,
+                      onChange: () => setVerdict(v),
+                    },
+                  }))}
+                />
+              )}
+              <Input
+                className="fr-mt-3v fr-mb-2v"
+                label="Commentaire"
+                textArea
+                nativeTextAreaProps={{
+                  ref: commentRef,
+                  rows: 2,
+                  value: result.commentaire,
+                  onChange: (e) =>
+                    updateResult({ commentaire: e.target.value }),
+                  onKeyDown: (e) => {
+                    if (e.key === 'Escape') e.currentTarget.blur();
+                  },
+                }}
+              />
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: fr.spacing('2v'),
+                }}
+              >
                 <Button
                   size="small"
                   priority="tertiary no outline"
-                  iconId="fr-icon-close-line"
-                  title="Fermer la légende"
-                  onClick={() => setLegendOpen(false)}
-                />
+                  disabled={!result.verdict && !result.commentaire}
+                  onClick={() => updateResult({ verdict: '', commentaire: '' })}
+                >
+                  Effacer
+                </Button>
+                <Button
+                  size="small"
+                  iconId="fr-icon-arrow-right-line"
+                  iconPosition="right"
+                  disabled={isLast}
+                  onClick={() => goTo(current + 1)}
+                >
+                  Cas suivant
+                </Button>
               </div>
-              <LegendContent
-                view={view}
-                withBdTopo={!isOffList && cleabsIdx !== -1}
-                validationLayers={validationLayers}
-              />
-            </section>
+              {isLast && result.verdict && (
+                <Alert
+                  className="fr-mt-3v"
+                  severity={doneCount === total ? 'success' : 'info'}
+                  small
+                  description={
+                    <>
+                      Fin de la liste ·{' '}
+                      {doneCount === total
+                        ? 'tous les cas ont un verdict.'
+                        : `${total - doneCount} cas sans verdict.`}{' '}
+                      <button
+                        type="button"
+                        className="fr-link fr-link--sm"
+                        onClick={onExport}
+                      >
+                        Exporter
+                      </button>
+                    </>
+                  }
+                />
+              )}
+              <p
+                className="fr-text--xs fr-mt-2v fr-mb-0"
+                style={{ color: mention }}
+              >
+                {autoAdvance ? 'Un verdict passe au cas suivant · ' : ''}
+                <button
+                  type="button"
+                  className="fr-link fr-link--sm"
+                  onClick={() => settingsModal.open()}
+                >
+                  Modifier les verdicts
+                </button>
+                {' · Raccourcis : touche '}
+                <button
+                  type="button"
+                  className="fr-link fr-link--sm"
+                  onClick={() => shortcutsModal.open()}
+                >
+                  ?
+                </button>
+              </p>
+            </Block>
           )}
-          {view === 'cartes' ? (
-            <>
-              <Pane
-                title="Plan IGN, adresses BAN et signalements"
-                loading={caseData.loading}
-                {...paneProps('plan')}
-              >
-                <VerificationMap
-                  key="plan"
-                  mapStyle={STYLES.vectorIgnStandard.style}
-                  withBan
-                  onReportsInView={onReportsInView}
-                  geometries={geometries}
-                  bounds={bounds}
-                  registry={registry}
-                  overlaysVisible={overlaysVisible}
+
+          {(caseData.building || session) && (
+            <div className="fr-accordions-group">
+              {session && result && !isOffList && (
+                <Accordion label="Données de la ligne">
+                  <dl
+                    className="fr-text--sm fr-mb-0"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(7rem, max-content) 1fr',
+                      gap: `${fr.spacing('1v')} ${fr.spacing('3v')}`,
+                      margin: 0,
+                    }}
+                  >
+                    {session.table.header.map((name, i) => (
+                      <Fragment key={name + i}>
+                        <dt style={{ color: mention }}>{name}</dt>
+                        <dd style={{ margin: 0, wordBreak: 'break-all' }}>
+                          {session.table.rows[current][i] || '—'}
+                        </dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                </Accordion>
+              )}
+              {caseData.building && (
+                <BuildingDetails
+                  rnbId={caseData.building.rnb_id}
+                  center={caseData.center}
+                  reports={mapReports}
                 />
-              </Pane>
-              <Pane
-                title="Ortho actuelle"
-                loading={caseData.loading}
-                {...paneProps('ortho')}
-              >
-                <VerificationMap
-                  key="ortho"
-                  mapStyle={STYLES.satellite.style}
-                  geometries={geometries}
-                  bounds={bounds}
-                  registry={registry}
-                  overlaysVisible={overlaysVisible}
-                />
-              </Pane>
-              <Pane
-                title="Ortho ancienne"
-                actions={
-                  <OrthoPeriodSlider
-                    value={oldPeriod}
-                    onChange={setOldPeriod}
-                  />
-                }
-                loading={caseData.loading}
-                {...paneProps('ortho-ancienne')}
-              >
-                <VerificationMap
-                  key="ortho-ancienne"
-                  mapStyle={oldStyle}
-                  geometries={geometries}
-                  bounds={bounds}
-                  registry={registry}
-                  overlaysVisible={overlaysVisible}
-                />
-              </Pane>
-              <Pane
-                title="Carte RNB (bâtiments du référentiel)"
-                loading={caseData.loading}
-                {...paneProps('rnb')}
-              >
-                <VerificationMap
-                  key="rnb"
-                  mapStyle={STYLES.vectorIgnStandard.style}
-                  withRnbBuildings
-                  geometries={geometries}
-                  bounds={bounds}
-                  registry={registry}
-                  overlaysVisible={overlaysVisible}
-                />
-              </Pane>
-            </>
-          ) : (
-            <>
-              <Pane
-                title="Carte"
-                actions={
-                  <ValidationLayersControls
-                    value={validationLayers}
-                    onChange={changeValidationLayers}
-                  />
-                }
-                loading={caseData.loading}
-                {...paneProps('carte')}
-              >
-                <VerificationMap
-                  key="ortho-adresses"
-                  mapStyle={STYLES[validationLayers.background].style}
-                  background={validationLayers.background}
-                  withRnbBuildings={validationLayers.rnbBuildings}
-                  withPlots={validationLayers.plots}
-                  onReportsInView={onReportsInView}
-                  extra={addressFeatures}
-                  geometries={geometries}
-                  bounds={bounds}
-                  registry={registry}
-                  overlaysVisible={overlaysVisible}
-                />
-              </Pane>
-              <Pane title="Validation" scroll hidden={maximized !== null}>
-                {caseData.building && (
-                  <ValidationPane building={caseData.building} />
-                )}
-              </Pane>
-              <Pane title="Historique" scroll hidden={maximized !== null}>
-                <History rnbId={rnbId} />
-              </Pane>
-              <Pane title="Adresses (BAN)" scroll hidden={maximized !== null}>
-                <AddressesPane addresses={addresses} />
-              </Pane>
-            </>
+              )}
+            </div>
           )}
-        </div>
-      ) : (
-        <div style={{ flex: 1, padding: fr.spacing('6v') }}>
-          <p>
-            Cherchez un bâtiment par identifiant RNB ou par adresse, ou importez
-            un CSV de cas à vérifier.
-          </p>
-        </div>
-      )}
+        </aside>
+
+        {rnbId ? (
+          <div
+            style={{
+              flex: 1,
+              position: 'relative',
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+              gridTemplateRows: '1fr 1fr',
+              gap: fr.spacing('1v'),
+              padding: fr.spacing('1v'),
+              minWidth: 0,
+            }}
+          >
+            {legendOpen && (
+              <section
+                id="verification-legend"
+                aria-label="Légende des cartes"
+                style={{
+                  position: 'absolute',
+                  top: fr.spacing('2v'),
+                  right: fr.spacing('2v'),
+                  zIndex: 2,
+                  width: '24rem',
+                  maxHeight: `calc(100% - ${fr.spacing('4v')})`,
+                  overflowY: 'auto',
+                  padding: fr.spacing('3v'),
+                  background:
+                    fr.colors.decisions.background.default.grey.default,
+                  border: `1px solid ${border}`,
+                  boxShadow: '0 2px 6px rgba(0, 0, 18, 0.16)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: fr.spacing('2v'),
+                  }}
+                >
+                  <h2 className="fr-text--sm fr-text--bold fr-mb-0">
+                    Légende des cartes
+                  </h2>
+                  <Button
+                    size="small"
+                    priority="tertiary no outline"
+                    iconId="fr-icon-close-line"
+                    title="Fermer la légende"
+                    onClick={() => setLegendOpen(false)}
+                  />
+                </div>
+                <LegendContent
+                  view={view}
+                  withBdTopo={!isOffList && cleabsIdx !== -1}
+                  validationLayers={validationLayers}
+                />
+              </section>
+            )}
+            {view === 'cartes' ? (
+              <>
+                <Pane
+                  title="Plan IGN, adresses BAN et signalements"
+                  loading={caseData.loading}
+                  {...paneProps('plan')}
+                >
+                  <VerificationMap
+                    key="plan"
+                    mapStyle={STYLES.vectorIgnStandard.style}
+                    withBan
+                    onReportsInView={onReportsInView}
+                    geometries={geometries}
+                    bounds={bounds}
+                    registry={registry}
+                    overlaysVisible={overlaysVisible}
+                  />
+                </Pane>
+                <Pane
+                  title="Ortho actuelle"
+                  loading={caseData.loading}
+                  {...paneProps('ortho')}
+                >
+                  <VerificationMap
+                    key="ortho"
+                    mapStyle={STYLES.satellite.style}
+                    geometries={geometries}
+                    bounds={bounds}
+                    registry={registry}
+                    overlaysVisible={overlaysVisible}
+                  />
+                </Pane>
+                <Pane
+                  title="Ortho ancienne"
+                  actions={
+                    <OrthoPeriodSlider
+                      value={oldPeriod}
+                      onChange={setOldPeriod}
+                    />
+                  }
+                  loading={caseData.loading}
+                  {...paneProps('ortho-ancienne')}
+                >
+                  <VerificationMap
+                    key="ortho-ancienne"
+                    mapStyle={oldStyle}
+                    geometries={geometries}
+                    bounds={bounds}
+                    registry={registry}
+                    overlaysVisible={overlaysVisible}
+                  />
+                </Pane>
+                <Pane
+                  title="Carte RNB (bâtiments du référentiel)"
+                  loading={caseData.loading}
+                  {...paneProps('rnb')}
+                >
+                  <VerificationMap
+                    key="rnb"
+                    mapStyle={STYLES.vectorIgnStandard.style}
+                    withRnbBuildings
+                    geometries={geometries}
+                    bounds={bounds}
+                    registry={registry}
+                    overlaysVisible={overlaysVisible}
+                  />
+                </Pane>
+              </>
+            ) : (
+              <>
+                <Pane
+                  title="Carte"
+                  hideTitle
+                  actions={
+                    <ValidationLayersControls
+                      value={validationLayers}
+                      onChange={changeValidationLayers}
+                    />
+                  }
+                  loading={caseData.loading}
+                  {...paneProps('carte')}
+                >
+                  <VerificationMap
+                    key="ortho-adresses"
+                    mapStyle={STYLES[validationLayers.background].style}
+                    background={validationLayers.background}
+                    withRnbBuildings={validationLayers.rnbBuildings}
+                    withPlots={validationLayers.plots}
+                    onReportsInView={onReportsInView}
+                    extra={addressFeatures}
+                    geometries={geometries}
+                    bounds={bounds}
+                    registry={registry}
+                    overlaysVisible={overlaysVisible}
+                  />
+                </Pane>
+                <Pane title="Validation" scroll hidden={maximized !== null}>
+                  {caseData.building && (
+                    <ValidationPane building={caseData.building} />
+                  )}
+                </Pane>
+                <Pane title="Historique" scroll hidden={maximized !== null}>
+                  <History rnbId={rnbId} />
+                </Pane>
+                <Pane title="Adresses (BAN)" scroll hidden={maximized !== null}>
+                  <AddressesPane addresses={addresses} />
+                </Pane>
+              </>
+            )}
+          </div>
+        ) : (
+          <div style={{ flex: 1, padding: fr.spacing('6v') }}>
+            <p>
+              Cherchez un bâtiment par identifiant RNB ou par adresse, ou
+              importez un CSV de cas à vérifier.
+            </p>
+          </div>
+        )}
+      </div>
       <settingsModal.Component title="Réglages de la liste" size="medium">
         {session && (
           <>

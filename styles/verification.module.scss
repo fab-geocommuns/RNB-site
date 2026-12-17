@@ -1,0 +1,23 @@
+// Choix de la vue (SegmentedControl) étiré sur la place libre de la barre
+// du haut : les deux vues ont des segments de même largeur.
+.viewSwitch {
+  flex: 1;
+  min-width: 0;
+  max-width: 36rem;
+  margin: 0 auto;
+}
+
+.viewSwitchElements {
+  display: flex;
+  width: 100%;
+}
+
+.viewSwitchElement {
+  flex: 1;
+
+  label {
+    justify-content: center;
+    width: 100%;
+    white-space: nowrap;
+  }
+}
