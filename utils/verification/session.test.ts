@@ -6,8 +6,10 @@ import {
   exportSession,
   loadSession,
   lostResults,
+  markExported,
   parseVerdictList,
   rnbIdOf,
+  unexportedCount,
 } from '@/utils/verification/session';
 
 describe('parseCsv / toCsv', () => {
@@ -83,6 +85,28 @@ describe('exportSession', () => {
 
   it('nomme le fichier exporté', () => {
     expect(exportFileName('echantillon.csv')).toBe('echantillon-verifie.csv');
+  });
+});
+
+describe('unexportedCount', () => {
+  it('compte les cas modifiés depuis le fichier importé, puis depuis le dernier export', () => {
+    const session = createSession('f.csv', CSV, null);
+    // Le verdict « debout » vient du fichier : rien à exporter.
+    expect(unexportedCount(session)).toBe(0);
+
+    session.results[0] = { verdict: 'demoli', commentaire: '' };
+    session.results[1] = { verdict: 'debout', commentaire: 'revu' };
+    expect(unexportedCount(session)).toBe(2);
+
+    const exported = markExported(session);
+    expect(unexportedCount(exported)).toBe(0);
+    exported.results[0] = { verdict: 'doute', commentaire: '' };
+    expect(unexportedCount(exported)).toBe(1);
+  });
+
+  it('compte tout cas saisi dans une session enregistrée sans référence', () => {
+    const { exported: _, ...old } = createSession('f.csv', CSV, null);
+    expect(unexportedCount(old)).toBe(1);
   });
 });
 

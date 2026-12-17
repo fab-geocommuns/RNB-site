@@ -35,6 +35,10 @@ export type VerificationSession = {
   results: CaseResult[];
   current: number;
   verdicts: VerdictLists;
+  // Verdicts et commentaires tels qu'ils sont dans le dernier CSV connu :
+  // le fichier importé, puis le dernier export. Absent des sessions
+  // enregistrées avant ce champ.
+  exported?: CaseResult[];
 };
 
 const RNB_ID = 'rnb_id';
@@ -137,6 +141,7 @@ export function createSession(
     results: fromFile,
     current: 0,
     verdicts: saved?.verdicts ?? DEFAULT_VERDICTS,
+    exported: fromFile.map((r) => ({ ...r })),
   };
   if (saved && saved.fileName === fileName && sameCases(saved, session)) {
     session.results = fromFile.map((result, i) => {
@@ -198,6 +203,24 @@ export function exportSession(session: VerificationSession): string {
     return out;
   });
   return toCsv({ delimiter: session.table.delimiter, header, rows });
+}
+
+// Session après un export : ce qui vient d'être écrit devient la référence.
+export function markExported(
+  session: VerificationSession,
+): VerificationSession {
+  return { ...session, exported: session.results.map((r) => ({ ...r })) };
+}
+
+// Nombre de cas dont le verdict ou le commentaire diffère du dernier CSV
+// connu (fichier importé ou dernier export) : ce qu'un export ajouterait.
+export function unexportedCount(session: VerificationSession): number {
+  const base = session.exported ?? [];
+  return session.results.filter(
+    (r, i) =>
+      r.verdict !== (base[i]?.verdict ?? '') ||
+      r.commentaire !== (base[i]?.commentaire ?? ''),
+  ).length;
 }
 
 export function exportFileName(fileName: string): string {
