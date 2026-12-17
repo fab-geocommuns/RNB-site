@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   Fragment,
   useCallback,
@@ -78,6 +79,11 @@ import {
 import { isTextEntry } from '@/utils/verification/shortcuts';
 import logo from '@/public/images/logo.png';
 import styles from '@/styles/verification.module.scss';
+import {
+  viewDocumentTitle,
+  viewFromPath,
+  viewPath,
+} from '@/utils/verification/views';
 
 const VERDICT_SEVERITY = {
   demoli: 'error',
@@ -655,6 +661,7 @@ const VIEWS = {
   validation: 'Vérifier une validation',
 } as const satisfies Record<VerificationView, string>;
 type ViewId = keyof typeof VIEWS;
+// Dernière vue utilisée : reprise quand l'URL n'en donne pas (/verification).
 const VIEW_KEY = 'rnb-verification-batiments:vue';
 
 function readView(): ViewId {
@@ -736,7 +743,11 @@ export default function VerificationWorkspace() {
   const [importError, setImportError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [oldPeriod, setOldPeriod] = useState<OrthoPeriod>(DEFAULT_OLD_PERIOD);
-  const [view, setView] = useState<ViewId>('cartes');
+  // La vue est dans l'URL (/verification/bati, /verification/validation) ;
+  // sur /verification, celle de la dernière visite.
+  const pathname = usePathname();
+  const [savedView, setSavedView] = useState<ViewId>('cartes');
+  const view: ViewId = viewFromPath(pathname) ?? savedView;
   const [overlaysVisible, setOverlaysVisible] = useState(true);
   const [validationLayers, setValidationLayers] = useState<ValidationLayers>(
     DEFAULT_VALIDATION_LAYERS,
@@ -759,7 +770,7 @@ export default function VerificationWorkspace() {
     if (q && (!saved || rnbIdOf(saved, saved.current) !== q)) {
       setOffListRnbId(q);
     }
-    setView(readView());
+    setSavedView(readView());
     setValidationLayers(readValidationLayers());
     setAutoAdvance(readAutoAdvance());
     setReady(true);
@@ -788,15 +799,13 @@ export default function VerificationWorkspace() {
     [caseData.center, addresses],
   );
 
+  // Changer de vue change l'URL sans recharger la page : Next.js suit
+  // pushState (usePathname), le bouton Précédent revient à l'autre vue.
   const changeView = (next: ViewId) => {
-    setView(next);
-    setMaximized(null);
-    try {
-      localStorage.setItem(VIEW_KEY, next);
-    } catch {
-      // Préférence non gardée : sans conséquence.
-    }
+    if (next === view) return;
+    window.history.pushState(null, '', viewPath(next) + window.location.search);
   };
+
   const changeAutoAdvance = (next: boolean) => {
     setAutoAdvance(next);
     try {
@@ -825,6 +834,27 @@ export default function VerificationWorkspace() {
   useEffect(() => {
     if (ready) writeQueryRnbId(rnbId || null);
   }, [ready, rnbId]);
+
+  // Sur /verification (sans vue), passe à l'URL de la vue reprise.
+  useEffect(() => {
+    if (ready && !viewFromPath(pathname)) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        viewPath(view) + window.location.search,
+      );
+    }
+  }, [ready, pathname, view]);
+
+  useEffect(() => {
+    document.title = viewDocumentTitle(view);
+    setMaximized(null);
+    try {
+      localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      // Préférence non gardée : sans conséquence.
+    }
+  }, [view]);
 
   // Changer de cas ou de vue invalide la liste : la carte la relira.
   useEffect(() => setMapReports(null), [rnbId, view]);
