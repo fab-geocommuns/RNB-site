@@ -68,6 +68,7 @@ import {
   parseVerdictList,
   rnbIdOf,
   saveSession,
+  VerificationView,
 } from '@/utils/verification/session';
 import { isTextEntry } from '@/utils/verification/shortcuts';
 
@@ -75,6 +76,9 @@ const VERDICT_SEVERITY = {
   demoli: 'error',
   debout: 'success',
   doute: 'warning',
+  ok: 'success',
+  'pas ok': 'error',
+  incertain: 'warning',
 } as const;
 
 const border = fr.colors.decisions.border.default.grey.default;
@@ -524,7 +528,7 @@ function ValidationLayersControls({
 const VIEWS = {
   cartes: 'Vérifier le bâti (cartes)',
   validation: 'Vérifier une validation',
-} as const;
+} as const satisfies Record<VerificationView, string>;
 type ViewId = keyof typeof VIEWS;
 const VIEW_KEY = 'rnb-verification-batiments:vue';
 
@@ -538,9 +542,11 @@ function readView(): ViewId {
 }
 
 function VerdictEditor({
+  view,
   verdicts,
   onChange,
 }: {
+  view: string;
   verdicts: string[];
   onChange: (verdicts: string[]) => void;
 }) {
@@ -550,7 +556,7 @@ function VerdictEditor({
   return (
     <>
       <Input
-        label="Verdicts proposés"
+        label={`Verdicts proposés dans la vue « ${view} »`}
         hintText={`Au plus ${MAX_VERDICTS}, touches 1 à ${MAX_VERDICTS}. Elles sont écrites telles quelles dans la colonne verdict.`}
         nativeInputProps={{
           value: text,
@@ -658,7 +664,8 @@ export default function VerificationWorkspace() {
     }
   };
   const result = session?.results[current];
-  const savedVerdicts = session?.verdicts;
+  // Chaque vue a sa liste de verdicts.
+  const savedVerdicts = session?.verdicts[view];
   const verdicts = useMemo(() => savedVerdicts ?? [], [savedVerdicts]);
   const doneCount = session?.results.filter((r) => r.verdict).length ?? 0;
 
@@ -1066,9 +1073,14 @@ export default function VerificationWorkspace() {
                   }}
                 />
                 <VerdictEditor
+                  view={VIEWS[view]}
                   verdicts={verdicts}
                   onChange={(list) =>
-                    setSession((s) => (s ? { ...s, verdicts: list } : s))
+                    setSession((s) =>
+                      s
+                        ? { ...s, verdicts: { ...s.verdicts, [view]: list } }
+                        : s,
+                    )
                   }
                 />
               </Accordion>

@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseCsv, toCsv } from '@/utils/verification/csv';
 import {
   createSession,
   exportFileName,
   exportSession,
+  loadSession,
   lostResults,
   parseVerdictList,
   rnbIdOf,
@@ -86,19 +87,21 @@ describe('exportSession', () => {
 });
 
 describe('verdicts', () => {
-  it('propose les verdicts par défaut et ceux déjà présents dans le fichier', () => {
+  it('propose une liste par vue, plus les verdicts déjà présents dans le fichier', () => {
     const session = createSession('f.csv', CSV.replace('debout', 'rase'), null);
-    expect(session.verdicts).toEqual(['demoli', 'debout', 'doute', 'rase']);
+    expect(session.verdicts).toEqual({
+      cartes: ['demoli', 'debout', 'doute', 'rase'],
+      validation: ['ok', 'pas ok', 'incertain', 'rase'],
+    });
   });
 
-  it('garde la liste sauvegardée pour le fichier', () => {
+  it('garde les listes sauvegardées pour le fichier', () => {
     const saved = createSession('f.csv', CSV, null);
-    saved.verdicts = ['bon', 'mauvais'];
-    expect(createSession('f.csv', CSV, saved).verdicts).toEqual([
-      'bon',
-      'mauvais',
-      'debout',
-    ]);
+    saved.verdicts = { cartes: ['bon', 'mauvais'], validation: ['oui'] };
+    expect(createSession('f.csv', CSV, saved).verdicts).toEqual({
+      cartes: ['bon', 'mauvais', 'debout'],
+      validation: ['oui', 'debout'],
+    });
   });
 
   it('lit une liste saisie, sans vide ni doublon, au plus 9', () => {
@@ -144,7 +147,35 @@ describe('verdicts venus du fichier', () => {
   it('ne propose pas plus de 9 verdicts', () => {
     const rows = Array.from({ length: 8 }, (_, i) => `A${i},v${i}`).join('\n');
     const session = createSession('f.csv', `rnb_id,verdict\n${rows}\n`, null);
-    expect(session.verdicts).toHaveLength(9);
+    expect(session.verdicts.cartes).toHaveLength(9);
+    expect(session.verdicts.validation).toHaveLength(9);
+  });
+});
+
+describe('sessions sauvegardées avant les verdicts par vue', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const load = (verdicts: unknown) => {
+    const session = { ...createSession('f.csv', CSV, null), verdicts };
+    const store: Record<string, string> = {
+      'rnb-verification-batiments:f.csv': JSON.stringify(session),
+    };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null });
+    return loadSession('f.csv')?.verdicts;
+  };
+
+  it('gardent leur liste unique pour la vue cartes', () => {
+    expect(load(['bon', 'mauvais'])).toEqual({
+      cartes: ['bon', 'mauvais'],
+      validation: ['ok', 'pas ok', 'incertain'],
+    });
+  });
+
+  it('prennent les listes par défaut si elles n’en ont pas', () => {
+    expect(load(undefined)).toEqual({
+      cartes: ['demoli', 'debout', 'doute'],
+      validation: ['ok', 'pas ok', 'incertain'],
+    });
   });
 });
 
