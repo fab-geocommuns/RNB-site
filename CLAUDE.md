@@ -15,7 +15,7 @@ final) : ce dépôt n'a pas de base de données.
 pnpm i
 cp .env.local.example .env.local   # puis compléter (README : demander le .env.local à un collègue)
 pnpm dev                           # port 3000 ; predev lance only-include-used-icons
-pnpm lint                          # next lint (next/core-web-vitals)
+pnpm lint                          # eslint sur app et components (eslint.config.mjs)
 pnpm typecheck                     # next typegen (types des imports d'images) puis tsc --noEmit
 pnpm exec vitest run utils/validations.test.ts          # un test unitaire
 pnpm exec playwright test tests/map-page.spec.ts        # un spec e2e
