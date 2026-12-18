@@ -257,10 +257,13 @@ function LegendContent({
   view,
   withBdTopo,
   validationLayers,
+  rnbPlots,
 }: {
   view: ViewId;
   withBdTopo: boolean;
   validationLayers: ValidationLayers;
+  // Parcelles affichées sur la carte RNB de la vue « bâti ».
+  rnbPlots: boolean;
 }) {
   return (
     <ul
@@ -299,6 +302,13 @@ function LegendContent({
           <li>
             Carte RNB : bâtiments du référentiel, coche = validé, rouge = démoli
           </li>
+          {rnbPlots && (
+            <li>
+              <Swatch color={PLOTS_COLOR} filled={false} />
+              Carte RNB : parcelle cadastrale et son numéro (à partir du zoom
+              16)
+            </li>
+          )}
         </>
       ) : (
         <>
@@ -676,6 +686,17 @@ function readView(): ViewId {
   }
 }
 
+// Parcelles sur la carte RNB de la vue « bâti » (affichées par défaut).
+const RNB_PLOTS_KEY = 'rnb-verification-batiments:parcelles-carte-rnb';
+
+function readRnbPlots(): boolean {
+  try {
+    return localStorage.getItem(RNB_PLOTS_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 const AUTO_ADVANCE_KEY = 'rnb-verification-batiments:cas-suivant-auto';
 
 function readAutoAdvance(): boolean {
@@ -760,6 +781,7 @@ export default function VerificationWorkspace() {
   const [mapReports, setMapReports] = useState<MapReport[] | null>(null);
   // Après un verdict, passer seul au cas suivant (préférence du navigateur).
   const [autoAdvance, setAutoAdvance] = useState(false);
+  const [rnbPlots, setRnbPlots] = useState(true);
   const [legendOpen, setLegendOpen] = useState(false);
   // Volet agrandi à toute la zone des cartes, ou null.
   const [maximized, setMaximized] = useState<string | null>(null);
@@ -776,6 +798,7 @@ export default function VerificationWorkspace() {
     setSavedView(readView());
     setValidationLayers(readValidationLayers());
     setAutoAdvance(readAutoAdvance());
+    setRnbPlots(readRnbPlots());
     setReady(true);
   }, []);
 
@@ -809,6 +832,14 @@ export default function VerificationWorkspace() {
     window.history.pushState(null, '', viewPath(next) + window.location.search);
   };
 
+  const changeRnbPlots = (next: boolean) => {
+    setRnbPlots(next);
+    try {
+      localStorage.setItem(RNB_PLOTS_KEY, String(next));
+    } catch {
+      // Préférence non gardée : sans conséquence.
+    }
+  };
   const changeAutoAdvance = (next: boolean) => {
     setAutoAdvance(next);
     try {
@@ -1488,6 +1519,7 @@ export default function VerificationWorkspace() {
                   view={view}
                   withBdTopo={!isOffList && cleabsIdx !== -1}
                   validationLayers={validationLayers}
+                  rnbPlots={rnbPlots}
                 />
               </section>
             )}
@@ -1545,6 +1577,26 @@ export default function VerificationWorkspace() {
                 </Pane>
                 <Pane
                   title="Carte RNB (bâtiments du référentiel)"
+                  actions={
+                    <Checkbox
+                      small
+                      className="fr-mb-0"
+                      classes={{ content: 'fr-mb-0', inputGroup: 'fr-mb-0' }}
+                      options={[
+                        {
+                          label: 'Parcelles',
+                          nativeInputProps: {
+                            checked: rnbPlots,
+                            onChange: (e) => {
+                              changeRnbPlots(e.target.checked);
+                              // Rend les raccourcis clavier à la page.
+                              e.currentTarget.blur();
+                            },
+                          },
+                        },
+                      ]}
+                    />
+                  }
                   loading={caseData.loading}
                   {...paneProps('rnb')}
                 >
@@ -1552,6 +1604,7 @@ export default function VerificationWorkspace() {
                     key="rnb"
                     mapStyle={STYLES.vectorIgnStandard.style}
                     withRnbBuildings
+                    withPlots={rnbPlots}
                     geometries={geometries}
                     bounds={bounds}
                     registry={registry}
