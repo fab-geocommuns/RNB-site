@@ -4,9 +4,18 @@
 
 import { CsvTable, parseCsv, toCsv } from '@/utils/verification/csv';
 
-// Verdicts proposés par défaut ; la liste est modifiable dans la page et
-// gardée avec la session. Au plus 9, pour les raccourcis 1 à 9.
-export const DEFAULT_VERDICTS = ['demoli', 'debout', 'doute'];
+// Les deux vues de la page : vérifier le bâti sur les cartes, ou vérifier
+// une validation.
+export type VerificationView = 'cartes' | 'validation';
+export type VerdictLists = Record<VerificationView, string[]>;
+
+// Verdicts proposés par défaut, une liste par vue ; chaque liste est
+// modifiable dans la page et gardée avec la session. Au plus 9, pour les
+// raccourcis 1 à 9.
+export const DEFAULT_VERDICTS: VerdictLists = {
+  cartes: ['demoli', 'debout', 'doute'],
+  validation: ['ok', 'pas ok', 'incertain'],
+};
 export const MAX_VERDICTS = 9;
 
 // « bon, mauvais , doute » → ['bon', 'mauvais', 'doute'] (sans doublon ni vide).
@@ -25,7 +34,11 @@ export type VerificationSession = {
   table: CsvTable;
   results: CaseResult[];
   current: number;
-  verdicts: string[];
+  verdicts: VerdictLists;
+  // Verdicts et commentaires tels qu'ils sont dans le dernier CSV connu :
+  // le fichier importé, puis le dernier export. Absent des sessions
+  // enregistrées avant ce champ.
+  exported?: CaseResult[];
 };
 
 const RNB_ID = 'rnb_id';
@@ -128,6 +141,7 @@ export function createSession(
     results: fromFile,
     current: 0,
     verdicts: saved?.verdicts ?? DEFAULT_VERDICTS,
+    exported: fromFile.map((r) => ({ ...r })),
   };
   if (saved && saved.fileName === fileName && sameCases(saved, session)) {
     session.results = fromFile.map((result, i) => {
@@ -144,13 +158,32 @@ export function createSession(
       (result, i) => byCase.get(caseKey(session, i))?.shift() ?? result,
     );
   }
-  // Un verdict déjà présent dans le fichier reste proposé.
-  const known = new Set(session.verdicts);
-  const extra = session.results
-    .map((r) => r.verdict)
-    .filter((v) => v && !known.has(v) && known.add(v));
-  session.verdicts = [...session.verdicts, ...extra].slice(0, MAX_VERDICTS);
+  // Un verdict déjà présent dans le fichier reste proposé, dans les deux vues.
+  const fileVerdicts = session.results.map((r) => r.verdict);
+  session.verdicts = {
+    cartes: withVerdicts(session.verdicts.cartes, fileVerdicts),
+    validation: withVerdicts(session.verdicts.validation, fileVerdicts),
+  };
   return session;
+}
+
+function withVerdicts(list: string[], added: string[]): string[] {
+  const known = new Set(list);
+  const extra = added.filter((v) => v && !known.has(v) && known.add(v));
+  return [...list, ...extra].slice(0, MAX_VERDICTS);
+}
+
+// Sessions sauvegardées avant les verdicts par vue : sans liste (avant les
+// verdicts éditables) ou avec une seule liste, celle de la vue « cartes ».
+function verdictListsOf(saved: unknown): VerdictLists {
+  if (Array.isArray(saved)) {
+    return { ...DEFAULT_VERDICTS, cartes: saved };
+  }
+  const lists = (saved ?? {}) as Partial<VerdictLists>;
+  return {
+    cartes: lists.cartes ?? DEFAULT_VERDICTS.cartes,
+    validation: lists.validation ?? DEFAULT_VERDICTS.validation,
+  };
 }
 
 // CSV d'origine, colonnes et ordre conservés, verdict et commentaire remplis
@@ -172,6 +205,24 @@ export function exportSession(session: VerificationSession): string {
   return toCsv({ delimiter: session.table.delimiter, header, rows });
 }
 
+// Session après un export : ce qui vient d'être écrit devient la référence.
+export function markExported(
+  session: VerificationSession,
+): VerificationSession {
+  return { ...session, exported: session.results.map((r) => ({ ...r })) };
+}
+
+// Nombre de cas dont le verdict ou le commentaire diffère du dernier CSV
+// connu (fichier importé ou dernier export) : ce qu'un export ajouterait.
+export function unexportedCount(session: VerificationSession): number {
+  const base = session.exported ?? [];
+  return session.results.filter(
+    (r, i) =>
+      r.verdict !== (base[i]?.verdict ?? '') ||
+      r.commentaire !== (base[i]?.commentaire ?? ''),
+  ).length;
+}
+
 export function exportFileName(fileName: string): string {
   return fileName.replace(/(\.csv)?$/i, '-verifie.csv');
 }
@@ -188,8 +239,7 @@ export function loadSession(fileName?: string): VerificationSession | null {
     const raw = localStorage.getItem(STORAGE_PREFIX + name);
     if (!raw) return null;
     const session = JSON.parse(raw) as VerificationSession;
-    // Sessions sauvegardées avant l'ajout des verdicts éditables.
-    return { ...session, verdicts: session.verdicts ?? DEFAULT_VERDICTS };
+    return { ...session, verdicts: verdictListsOf(session.verdicts) };
   } catch {
     return null;
   }
