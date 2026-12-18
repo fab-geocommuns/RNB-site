@@ -1437,15 +1437,30 @@ export default function VerificationWorkspace() {
                     className="fr-text--sm fr-mb-0"
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'minmax(7rem, max-content) 1fr',
+                      // Clé plafonnée à la moitié de la largeur : une clé longue passe à la
+                      // ligne au lieu d'écraser la colonne des valeurs.
+                      gridTemplateColumns: 'fit-content(50%) minmax(0, 1fr)',
                       gap: `${fr.spacing('1v')} ${fr.spacing('3v')}`,
                       margin: 0,
                     }}
                   >
                     {session.table.header.map((name, i) => (
                       <Fragment key={name + i}>
-                        <dt style={{ color: mention }}>{name}</dt>
-                        <dd style={{ margin: 0, wordBreak: 'break-all' }}>
+                        <dt
+                          style={{ color: mention, overflowWrap: 'anywhere' }}
+                        >
+                          {name.split('_').map((part, j) => (
+                            <Fragment key={j}>
+                              {j > 0 && (
+                                <>
+                                  _<wbr />
+                                </>
+                              )}
+                              {part}
+                            </Fragment>
+                          ))}
+                        </dt>
+                        <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
                           {session.table.rows[current][i] || '—'}
                         </dd>
                       </Fragment>
