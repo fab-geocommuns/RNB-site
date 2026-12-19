@@ -22,6 +22,7 @@ import { Suspense } from 'react';
 import { Providers } from '@/stores/provider';
 import { Alerts } from '@/components/Alerts';
 import { headers } from 'next/headers';
+import { hasSessionCookie } from '@/utils/serverSession';
 import { connection } from 'next/server';
 
 export default async function RootLayout({
@@ -40,6 +41,7 @@ export default async function RootLayout({
     Sentry.captureException(error);
     return null;
   });
+  const sessionCookie = await hasSessionCookie();
 
   return (
     <html lang={lang} {...getHtmlAttributes({ lang })}>
@@ -57,7 +59,10 @@ heap.load("${settings.heapId}");
         {/* No Suspense around children: notFound() must be thrown before the
         response starts, otherwise a missing page is sent with a 200 */}
         <Providers>
-          <RNBSessionProvider session={session}>
+          <RNBSessionProvider
+            session={session}
+            hasSessionCookie={sessionCookie}
+          >
             <DsfrProvider lang={lang}>
               <Suspense>
                 <FlashMessage />

@@ -1,0 +1,346 @@
+import { Page } from '@playwright/test';
+import { test, expect } from '@/tests/fixtures';
+import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
+import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
+
+// "Mes clés d'API": the lists are read server-side from tests/mock-server, the
+// creations and deletions go through the site relay, stubbed by `httpMocker`.
+
+const PAGE_PATH = '/mon-compte/cles-api';
+const KEYS_PATH = '/auth/users/me/api_keys/?from=site';
+const SANDBOX_KEYS_PATH = '/auth/users/me/sandbox_api_keys/?from=site';
+const NEW_KEY = {
+  id: 3,
+  name: 'Script Python',
+  created_at: '2026-12-18T10:00:00Z',
+  last_used_at: null,
+  key: '0123456789abcdef0123456789abcdef01234567',
+};
+
+const productionSection = (page: Page) =>
+  page.getByRole('region', { name: 'Environnement de production' });
+const sandboxSection = (page: Page) =>
+  page.getByRole('region', { name: 'Environnement bac à sable' });
+
+// The buttons wait for the browser session: until then a click does nothing
+const openPage = async (page: Page, path = PAGE_PATH) => {
+  await page.goto(path);
+  await expect(
+    productionSection(page).getByRole('button', { name: 'Créer une clé' }),
+  ).toBeEnabled();
+};
+
+const createKey = async ({ page, name }: { page: Page; name: string }) => {
+  const section = productionSection(page);
+  await section.getByLabel('Nom de la nouvelle clé de production').fill(name);
+  await section.getByRole('button', { name: 'Créer une clé' }).click();
+};
+
+// Whether the server-side read of the sandbox keys answers 502 for this session
+const setSandboxKeysFailure = async ({
+  page,
+  sessionId,
+  fail,
+}: {
+  page: Page;
+  sessionId: string;
+  fail: boolean;
+}) => {
+  const response = await page.request.post(
+    `http://${MOCK_HOST}:${MOCK_PORT}/__sandbox-api-keys`,
+    { data: { sessionId, fail } },
+  );
+  expect(response.ok()).toBe(true);
+};
+
+test.describe("Mes clés d'API", () => {
+  test.beforeEach(async ({ httpMocker }) => {
+    await httpMocker.install();
+  });
+
+  test('liste les clés de production et du bac à sable, sans leur valeur', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn();
+
+    await openPage(page);
+
+    const production = productionSection(page);
+    await expect(
+      production.getByRole('row', { name: /Clé historique/ }),
+    ).toContainText('Aucune utilisation enregistrée');
+    await expect(
+      production.getByRole('row', { name: /Script FME/ }),
+    ).toContainText('10/12/2026');
+    await expect(
+      sandboxSection(page).getByRole('cell', { name: 'Essais QGIS' }),
+    ).toBeVisible();
+  });
+
+  test('une clé créée est affichée une seule fois', async ({
+    auth,
+    httpMocker,
+    page,
+  }) => {
+    httpMocker.post(
+      KEYS_PATH,
+      { status: 201, body: NEW_KEY },
+      { name: NEW_KEY.name },
+    );
+    await auth.signIn();
+    await openPage(page);
+    // A reload cutting the page's own refresh short makes Next fall back to a
+    // browser navigation, which aborts the reload in Firefox
+    const refreshed = page.waitForResponse((response) =>
+      response.url().includes(`${PAGE_PATH}?_rsc=`),
+    );
+
+    await createKey({ page, name: NEW_KEY.name });
+
+    const production = productionSection(page);
+    await expect(
+      production.getByText(`Clé créée : ${NEW_KEY.name}`),
+    ).toBeVisible();
+    await expect(
+      production.getByText(
+        'Copiez-la maintenant : elle ne sera plus affichée.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByTestId('created-api-key')).toHaveText(NEW_KEY.key);
+
+    await (await refreshed).finished();
+    await openPage(page);
+    await expect(page.getByText(NEW_KEY.key)).toHaveCount(0);
+  });
+
+  test('sur un écran étroit, la clé créée passe à la ligne sans élargir la page', async ({
+    auth,
+    httpMocker,
+    page,
+  }) => {
+    httpMocker.post(
+      KEYS_PATH,
+      { status: 201, body: NEW_KEY },
+      { name: NEW_KEY.name },
+    );
+    await page.setViewportSize({ width: 375, height: 812 });
+    await auth.signIn();
+    await openPage(page);
+
+    await createKey({ page, name: NEW_KEY.name });
+
+    const createdKey = page.getByTestId('created-api-key');
+    await expect(createdKey).toHaveText(NEW_KEY.key);
+    await expect(createdKey).toBeVisible();
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  });
+
+  test('une clé du bac à sable reste affichée si la liste ne répond plus', async ({
+    auth,
+    httpMocker,
+    page,
+  }, testInfo) => {
+    // One session per browser: the mock server is shared by the projects
+    const sessionId = `session_bac_a_sable_coupe_${testInfo.project.name}`;
+    httpMocker.post(
+      SANDBOX_KEYS_PATH,
+      { status: 201, body: NEW_KEY },
+      { name: NEW_KEY.name },
+    );
+    await setSandboxKeysFailure({ page, sessionId, fail: false });
+    await auth.signIn({ sessionId });
+    await openPage(page);
+    await setSandboxKeysFailure({ page, sessionId, fail: true });
+
+    const sandbox = sandboxSection(page);
+    await sandbox
+      .getByLabel('Nom de la nouvelle clé du bac à sable')
+      .fill(NEW_KEY.name);
+    await sandbox.getByRole('button', { name: 'Créer une clé' }).click();
+
+    // The notice comes with the page's own refresh, after the creation
+    await expect(
+      sandbox.getByText('Le bac à sable ne répond pas.'),
+    ).toBeVisible();
+    await expect(sandbox.getByTestId('created-api-key')).toHaveText(
+      NEW_KEY.key,
+    );
+  });
+
+  test('un nom refusé par l’API est signalé sur le champ', async ({
+    auth,
+    httpMocker,
+    page,
+  }) => {
+    httpMocker.post(KEYS_PATH, {
+      status: 400,
+      body: { name: ['Ce champ ne peut être vide.'] },
+    });
+    await auth.signIn();
+    await openPage(page);
+
+    await createKey({ page, name: '   ' });
+
+    await expect(
+      productionSection(page).getByText('Ce champ ne peut être vide.'),
+    ).toBeVisible();
+    await expect(page.getByTestId('created-api-key')).toHaveCount(0);
+  });
+
+  test('une panne à la création affiche un message générique', async ({
+    auth,
+    httpMocker,
+    page,
+  }) => {
+    httpMocker.post(KEYS_PATH, { status: 500, body: {} });
+    await auth.signIn();
+    await openPage(page);
+
+    await createKey({ page, name: NEW_KEY.name });
+
+    await expect(
+      productionSection(page).getByText(UNEXPECTED_ERROR_MESSAGE),
+    ).toBeVisible();
+  });
+
+  test('une clé se supprime après confirmation', async ({
+    auth,
+    httpMocker,
+    page,
+  }) => {
+    httpMocker.on('DELETE', '/auth/users/me/api_keys/2/?from=site', {
+      status: 204,
+    });
+    await auth.signIn();
+    await openPage(page);
+    const deleted = page.waitForRequest(
+      (request) =>
+        request.method() === 'DELETE' &&
+        request.url().includes('/api/rnb/auth/users/me/api_keys/2?'),
+    );
+
+    await productionSection(page)
+      .getByRole('row', { name: /Script FME/ })
+      .getByRole('button', { name: 'Supprimer' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Supprimer cette clé ?' });
+    await expect(dialog).toContainText('La clé Script FME cessera');
+    await dialog.getByRole('button', { name: 'Supprimer la clé' }).click();
+
+    await deleted;
+    await expect(dialog).toBeHidden();
+  });
+
+  for (const { sessionId, notice } of [
+    {
+      sessionId: 'session_bac_a_sable_en_panne',
+      notice: 'Le bac à sable ne répond pas.',
+    },
+    {
+      sessionId: 'session_sans_compte_bac_a_sable',
+      notice: "Votre compte n'existe pas encore dans le bac à sable.",
+    },
+  ]) {
+    test(`bac à sable indisponible : ${notice}`, async ({ auth, page }) => {
+      await auth.signIn({ sessionId });
+
+      await openPage(page);
+
+      const sandbox = sandboxSection(page);
+      await expect(sandbox.getByText(notice)).toBeVisible();
+      await expect(
+        sandbox.getByRole('button', { name: 'Créer une clé' }),
+      ).toHaveCount(0);
+      await expect(
+        productionSection(page).getByRole('cell', { name: 'Script FME' }),
+      ).toBeVisible();
+    });
+  }
+});
+
+test.describe('Vérification des clés après un changement de sécurité', () => {
+  test.beforeEach(async ({ httpMocker }) => {
+    await httpMocker.install();
+  });
+
+  test('après la double authentification, « Continuer » mène à la page demandée', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn();
+
+    await openPage(
+      page,
+      `${PAGE_PATH}?verification=double-authentification&redirect=/a-propos`,
+    );
+
+    await expect(page.getByText("Vérifiez vos clés d'API")).toBeVisible();
+    await expect(
+      page.getByText('La double authentification est activée.'),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continuer' })).toHaveAttribute(
+      'href',
+      '/a-propos',
+    );
+  });
+
+  test('une redirection hors du site n’est pas proposée', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn();
+
+    await openPage(
+      page,
+      `${PAGE_PATH}?verification=double-authentification&redirect=https://evil.test/`,
+    );
+
+    await expect(page.getByText("Vérifiez vos clés d'API")).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continuer' })).toHaveCount(0);
+  });
+
+  test('après un changement de mot de passe, la connexion mène à la vérification', async ({
+    page,
+  }) => {
+    await page.goto('/auth/mdp-nouveau/MTI/jeton-de-reinitialisation');
+    await page.getByLabel('Nouveau mot de passe').fill('nouveau-mot-de-passe');
+    await page
+      .getByLabel('Confirmation du mot de passe')
+      .fill('nouveau-mot-de-passe');
+    await page
+      .getByRole('button', { name: 'Enregistrer mon nouveau mot de passe' })
+      .click();
+
+    await page
+      .getByRole('link', {
+        name: "Connectez-vous pour vérifier vos clés d'API",
+      })
+      .click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === '/connexion' &&
+        url.searchParams.get('redirect') ===
+          `${PAGE_PATH}?verification=mot-de-passe`,
+    );
+    const form = page.getByTestId('login-form');
+    await form.getByLabel('Email').fill('sans-mfa@exemple.fr');
+    await form.getByLabel('Mot de passe').fill('mot-de-passe');
+    await page
+      .getByRole('button', { name: 'Se connecter', exact: true })
+      .click();
+
+    await page.waitForURL(
+      (url) =>
+        url.pathname === PAGE_PATH &&
+        url.searchParams.get('verification') === 'mot-de-passe',
+    );
+    await expect(
+      page.getByText('Votre mot de passe a été changé.'),
+    ).toBeVisible();
+  });
+});

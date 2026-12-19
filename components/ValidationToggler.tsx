@@ -56,7 +56,7 @@ export default function ValidationToggler({
       // Photo des trophées AVANT validation, pour détecter par différence ceux
       // gagnés grâce à cette validation (robuste, sans dépendre d'horodatage).
       const trophiesBefore = checkTrophies
-        ? await fetchUserTrophiesSafe(username!, rnbApi)
+        ? await fetchUserTrophiesSafe(username!)
         : [];
 
       try {
@@ -82,7 +82,7 @@ export default function ValidationToggler({
       // Détection des trophées gagnés grâce à cette validation (nouveau type
       // ou passage à un palier supérieur).
       if (checkTrophies) {
-        const trophiesAfter = await fetchUserTrophiesSafe(username!, rnbApi);
+        const trophiesAfter = await fetchUserTrophiesSafe(username!);
         const won = findNewlyWonTrophies(trophiesBefore, trophiesAfter);
         if (won.length > 0) {
           // On stocke les trophées gagnés dans le store (et non dans un état

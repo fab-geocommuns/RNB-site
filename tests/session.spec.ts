@@ -1,5 +1,6 @@
 import { test, expect } from '@/tests/fixtures';
 import { emptyReportStats } from '@/tests/fixtures/data/reports';
+import { SESSION_COOKIE_NAME } from '@/tests/fixtures/utils/auth-mock';
 
 test.describe('Session rendue côté serveur', () => {
   test("le HTML de l'accueil affiche « Mon compte » à un connecté", async ({
@@ -44,7 +45,7 @@ test.describe('Session rendue côté serveur', () => {
 
     const sessionCookieExpiry = async () =>
       (await context.cookies()).find(
-        (cookie) => cookie.name === 'next-auth.session-token',
+        (cookie) => cookie.name === SESSION_COOKIE_NAME,
       )?.expires ?? 0;
     const before = await sessionCookieExpiry();
 

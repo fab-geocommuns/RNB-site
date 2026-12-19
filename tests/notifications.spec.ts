@@ -103,7 +103,7 @@ test.describe('Préférences de notifications dans Mon compte', () => {
     const put = page.waitForRequest(
       (request) =>
         request.method() === 'PUT' &&
-        request.url().includes('/notifications/preferences/'),
+        request.url().includes('/notifications/preferences'),
     );
     await clickToggle(page);
 

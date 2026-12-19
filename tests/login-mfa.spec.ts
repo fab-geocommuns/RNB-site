@@ -1,5 +1,6 @@
 import { Page, Route } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
+import { readSessionJwt } from '@/tests/fixtures/utils/auth-mock';
 
 // Accounts and codes understood by the `/login/` stub of tests/mock-server
 const PASSWORD = 'mot-de-passe';
@@ -63,6 +64,20 @@ const logIn = async (credentials: Credentials) => {
 const getSession = async (page: Page) =>
   (await page.request.get('/api/auth/session')).json();
 
+// The session id stays in the JWT, out of `/api/auth/session`
+const sessionIdOf = async (page: Page) =>
+  (await readSessionJwt(page.context()))?.sessionId;
+
+// After an enrollment the API keys are kept and the other sessions closed: the
+// user reviews the keys before going to the requested page
+const waitForKeysReview = (page: Page) =>
+  page.waitForURL(
+    (url) =>
+      url.pathname === '/mon-compte/cles-api' &&
+      url.searchParams.get('verification') === 'double-authentification' &&
+      url.searchParams.get('redirect') === '/a-propos',
+  );
+
 const codeField = (page: Page) => page.getByLabel('Code à 6 chiffres');
 
 const submitCode = submitCredentials;
@@ -110,7 +125,7 @@ test.describe('Connexion avec double authentification', () => {
     await page.waitForURL((url) => url.pathname === '/a-propos');
     const session = await getSession(page);
     expect(session.username).toBe('sans-mfa');
-    expect(session.accessToken).toBe('jeton-connexion');
+    expect(await sessionIdOf(page)).toBe('jeton-connexion');
   });
 
   test('un mot de passe incorrect affiche le message habituel', async ({
@@ -230,13 +245,17 @@ test.describe('Connexion avec double authentification', () => {
     expect(await getSession(page)).toEqual({});
 
     await page.getByRole('button', { name: 'Continuer' }).click();
-    await page.waitForURL((url) => url.pathname === '/a-propos');
+    await waitForKeysReview(page);
 
-    // Identity and token come from exchanging the login code returned by the confirmation
+    // Identity and session come from exchanging the login code returned by the confirmation
     const session = await getSession(page);
     expect(session.username).toBe('enrole');
     expect(session.groups).toEqual(['Contributors']);
-    expect(session.accessToken).toBe('jeton-enrole');
+    expect(await sessionIdOf(page)).toBe('jeton-enrole');
+
+    await expect(page.getByText("Vérifiez vos clés d'API")).toBeVisible();
+    await page.getByRole('link', { name: 'Continuer' }).click();
+    await page.waitForURL((url) => url.pathname === '/a-propos');
   });
 
   test('enrôlement obligatoire : une panne de next-auth après la confirmation ne fait pas perdre les codes', async ({
@@ -346,7 +365,7 @@ test.describe('Connexion avec double authentification', () => {
     expect((await getSession(page)).username).toBe('enrolement-suggere');
   });
 
-  test('enrôlement suggéré : « Continuer sans activer » est inactif pendant la confirmation, puis « Continuer » rouvre la session avec le jeton renouvelé', async ({
+  test('enrôlement suggéré : « Continuer sans activer » est inactif pendant la confirmation, puis « Continuer » ouvre une nouvelle session', async ({
     page,
     httpMocker,
   }) => {
@@ -393,14 +412,14 @@ test.describe('Connexion avec double authentification', () => {
     await expect(page.getByTestId('backup-codes')).toHaveText(
       BACKUP_CODES.join('\n'),
     );
-    expect((await getSession(page)).accessToken).toBe('jeton-connexion');
+    expect(await sessionIdOf(page)).toBe('jeton-connexion');
     await page.getByRole('button', { name: 'Continuer' }).click();
-    await page.waitForURL((url) => url.pathname === '/a-propos');
+    await waitForKeysReview(page);
 
-    // The confirmation renews the API token: the session is opened again with it
+    // The confirmation closes the sessions: a new one is opened with its login code
     const session = await getSession(page);
     expect(session.username).toBe('enrolement-suggere');
-    expect(session.accessToken).toBe('jeton-renouvele');
+    expect(await sessionIdOf(page)).toBe('jeton-renouvele');
   });
 
   test('l’email et le mot de passe sont figés pendant la connexion', async ({
@@ -927,7 +946,7 @@ test.describe('Connexion avec double authentification', () => {
     await expect(continueButton).toBeDisabled();
 
     releaseSignIn();
-    await page.waitForURL((url) => url.pathname === '/a-propos');
+    await waitForKeysReview(page);
     expect(signInCalls.count).toBe(1);
   });
 

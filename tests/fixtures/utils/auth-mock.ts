@@ -1,21 +1,27 @@
 import { BrowserContext } from '@playwright/test';
-import { encode } from 'next-auth/jwt';
+import { decode, encode } from 'next-auth/jwt';
 
 const SECRET = process.env.NEXTAUTH_SECRET || 'test-secret-do-not-use-in-prod';
 
 export type FakeUser = {
   username: string;
-  accessToken: string;
+  // RNB-coeur session id, kept in the JWT only
+  sessionId: string;
+  // Last check of the API session (ms); 25 h ago makes the site check it again
+  sessionCheckedAt?: number;
   groups?: string[];
   authProvider?: string;
 };
+
+// Session cookie of the site on http://localhost (cf. utils/sessionCookie.ts)
+export const SESSION_COOKIE_NAME = 'rnb.session-token';
 
 /** Username de la session injectée par défaut (cf. DEFAULT_USER). */
 export const DEFAULT_USERNAME = 'e2e-tester';
 
 const DEFAULT_USER: FakeUser = {
   username: DEFAULT_USERNAME,
-  accessToken: 'fake-access-token',
+  sessionId: 'session_de-test',
   groups: ['contributors'],
 };
 
@@ -36,7 +42,8 @@ export async function signInAs(
     token: {
       name: merged.username,
       username: merged.username,
-      accessToken: merged.accessToken,
+      sessionId: merged.sessionId,
+      sessionCheckedAt: merged.sessionCheckedAt ?? Date.now(),
       groups: merged.groups,
       authProvider: merged.authProvider,
     },
@@ -48,7 +55,7 @@ export async function signInAs(
 
   await context.addCookies([
     {
-      name: 'next-auth.session-token',
+      name: SESSION_COOKIE_NAME,
       value: token,
       domain: 'localhost',
       path: '/',
@@ -57,4 +64,12 @@ export async function signInAs(
       expires: Math.floor(Date.now() / 1000) + 60 * 60,
     },
   ]);
+}
+
+/** Claims of the session JWT set in the browser, or null when signed out. */
+export async function readSessionJwt(context: BrowserContext) {
+  const cookie = (await context.cookies()).find(
+    ({ name }) => name === SESSION_COOKIE_NAME,
+  );
+  return cookie ? decode({ token: cookie.value, secret: SECRET }) : null;
 }
