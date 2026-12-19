@@ -9,10 +9,21 @@ export const SESSION_EXPIRED_PATH = '/api/auth/session-expiree';
 export const SESSION_EXPIRED_PARAM = 'session';
 export const SESSION_EXPIRED_VALUE = 'expiree';
 
-// A path of the site only: no absolute URL nor `//host`
+const PLACEHOLDER_ORIGIN = 'http://site.invalid';
+
+// A path of the site only, judged as the browser resolves it: `/\t/host`
+// loses its tab and becomes `//host`
 export function safeRedirectPath(value: string | null | undefined): string {
-  if (!value || !value.startsWith('/') || /^\/[/\\]/.test(value)) return '/';
-  return value;
+  if (!value?.startsWith('/')) return '/';
+  let url: URL;
+  try {
+    url = new URL(value, PLACEHOLDER_ORIGIN);
+  } catch {
+    // `//` alone: a host left empty
+    return '/';
+  }
+  if (url.origin !== PLACEHOLDER_ORIGIN) return '/';
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 export function sessionExpiredUrl(redirectTo: string): string {

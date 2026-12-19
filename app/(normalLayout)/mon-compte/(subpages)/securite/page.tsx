@@ -1,7 +1,11 @@
 import { Notice } from '@codegouvfr/react-dsfr/Notice';
 import SecuritySettings from './SecuritySettings';
 import pageTitle from '@/utils/pageTitle';
-import { createSessionRnbApi, requireSession } from '@/utils/serverSession';
+import {
+  createSessionRnbApi,
+  getSessionUserId,
+  requireSession,
+} from '@/utils/serverSession';
 
 export const metadata = pageTitle('Mon compte');
 
@@ -30,6 +34,10 @@ export default async function Page() {
   if (!session.username) {
     throw new Error('Password session without a username');
   }
+  const userId = await getSessionUserId();
+  if (!userId) {
+    throw new Error('Password session without a user id');
+  }
 
   return (
     <>
@@ -37,6 +45,8 @@ export default async function Page() {
       <SecuritySettings
         username={session.username}
         mfaConfigured={configured}
+        // In base64 like the password reset link
+        keysReviewAccount={Buffer.from(userId).toString('base64url')}
       />
     </>
   );

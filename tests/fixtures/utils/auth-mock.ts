@@ -23,6 +23,8 @@ export const DEFAULT_USERNAME = 'e2e-tester';
 
 const DEFAULT_USER: FakeUser = {
   username: DEFAULT_USERNAME,
+  // Same id as the user of the mock server's login
+  userId: '12',
   sessionId: 'session_de-test',
   groups: ['contributors'],
 };

@@ -8,9 +8,11 @@ import {
   SITE_PROXY_SECRET,
 } from '@/tests/config';
 import {
+  DEFAULT_USERNAME,
   readSessionJwt,
   SESSION_COOKIE_NAME,
 } from '@/tests/fixtures/utils/auth-mock';
+import { RELAY_ACCOUNT_HEADER } from '@/utils/apiRelay';
 
 // The relay /api/rnb and the session of the site, against the mock server
 // (tests/mock-server): no browser stub, the calls really reach it.
@@ -19,6 +21,8 @@ const MOCK_URL = `http://${MOCK_HOST}:${MOCK_PORT}`;
 // Sent by a browser of the site that does not send Sec-Fetch-Site
 const SITE_ORIGIN = { origin: APP_URL };
 const DAY_AND_AN_HOUR_MS = 25 * 60 * 60 * 1000;
+const NOTIFICATIONS_LABEL =
+  'Recevoir un email quand un de mes signalements est traité, refusé ou commenté';
 
 type ReceivedRequest = {
   method: string;
@@ -55,7 +59,11 @@ test.describe('Relais du site vers l’API', () => {
       '/api/rnb/notifications/preferences/?from=site',
       {
         data: { subscribed: false },
-        headers: { ...SITE_ORIGIN, 'x-real-ip': '203.0.113.7' },
+        headers: {
+          ...SITE_ORIGIN,
+          [RELAY_ACCOUNT_HEADER]: DEFAULT_USERNAME,
+          'x-real-ip': '203.0.113.7',
+        },
       },
     );
 
@@ -115,6 +123,78 @@ test.describe('Relais du site vers l’API', () => {
     expect(response.status()).toBe(401);
   });
 
+  /**
+   * Input: a call for the account `compte-a` while the session cookie belongs
+   * to `compte-b`, then the same call without the account.
+   * Expected: both refused with a 401, nothing reaches the API.
+   */
+  test('refuse un appel préparé pour un autre compte que celui du cookie', async ({
+    auth,
+    context,
+  }) => {
+    await auth.signIn({ username: 'compte-b', sessionId: 'session_compte_b' });
+    await clearReceivedRequests(context.request);
+
+    const accountHeaders: Record<string, string>[] = [
+      { [RELAY_ACCOUNT_HEADER]: 'compte-a' },
+      {},
+    ];
+    for (const account of accountHeaders) {
+      const response = await context.request.put(
+        '/api/rnb/notifications/preferences/',
+        {
+          data: { subscribed: false },
+          headers: { ...SITE_ORIGIN, ...account },
+        },
+      );
+      expect(response.status()).toBe(401);
+    }
+    expect(await receivedRequests(context.request)).toEqual([]);
+  });
+
+  /**
+   * Input: a page loaded for `compte-a`, then a login as `compte-b` in another
+   * tab that this page has not read yet (cookie replaced, no broadcast), and a
+   * change of the notification preference on the page.
+   * Expected: no write reaches the API under `compte-b`; the page is loaded
+   * again, now for `compte-b`.
+   */
+  test('une écriture d’un onglet resté sur un autre compte n’est pas envoyée', async ({
+    auth,
+    context,
+    httpMocker,
+    page,
+  }) => {
+    await httpMocker.install();
+    await auth.signIn({ username: 'compte-a', sessionId: 'session_compte_a' });
+    await page.goto('/mon-compte/notifications');
+    await page.waitForLoadState('networkidle');
+    await expect(
+      page.getByRole('checkbox', { name: NOTIFICATIONS_LABEL }),
+    ).toBeEnabled();
+
+    await auth.signIn({ username: 'compte-b', sessionId: 'session_compte_b' });
+    await clearReceivedRequests(context.request);
+    const relayed = page.waitForResponse((response) =>
+      response.url().includes('/api/rnb/notifications/preferences'),
+    );
+    const reloaded = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === '/mon-compte/notifications' &&
+        request.isNavigationRequest(),
+    );
+    await page.getByText(NOTIFICATIONS_LABEL).click();
+    await relayed;
+
+    const writes = (await receivedRequests(context.request)).filter(
+      ({ method }) => method === 'PUT',
+    );
+    expect(writes).toEqual([]);
+    await reloaded;
+    await expect(page).toHaveURL('/mon-compte/notifications');
+    expect(await hasCookie({ context, name: SESSION_COOKIE_NAME })).toBe(true);
+  });
+
   test('une session refusée par l’API pendant la visite renvoie vers la connexion', async ({
     auth,
     context,
@@ -126,13 +206,13 @@ test.describe('Relais du site vers l’API', () => {
     await auth.signIn();
     await page.goto('/mon-compte/notifications');
     await page.waitForLoadState('networkidle');
-    const label =
-      'Recevoir un email quand un de mes signalements est traité, refusé ou commenté';
-    await expect(page.getByRole('checkbox', { name: label })).toBeEnabled();
+    await expect(
+      page.getByRole('checkbox', { name: NOTIFICATIONS_LABEL }),
+    ).toBeEnabled();
 
     // Closed meanwhile, as by a password change in another browser
     await auth.signIn({ sessionId: 'session_fermee' });
-    await page.getByText(label).click();
+    await page.getByText(NOTIFICATIONS_LABEL).click();
 
     await expect(page).toHaveURL(
       `/connexion?redirect=${encodeURIComponent('/mon-compte/notifications')}&session=expiree`,

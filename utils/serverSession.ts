@@ -49,6 +49,17 @@ export async function getSessionId(): Promise<string | null> {
   return (await readSessionJwt())?.sessionId ?? null;
 }
 
+// Session id of the cookie and the account it was opened for
+export async function getSessionOwner(): Promise<{
+  sessionId: string;
+  username: string | undefined;
+} | null> {
+  const jwt = await readSessionJwt();
+  return jwt?.sessionId
+    ? { sessionId: jwt.sessionId, username: jwt.username }
+    : null;
+}
+
 // RNB-coeur user id, set by next-auth from the user returned at login
 export async function getSessionUserId(): Promise<string | null> {
   return (await readSessionJwt())?.sub ?? null;
