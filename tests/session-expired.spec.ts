@@ -116,6 +116,49 @@ test.describe('Session refusée par l’API', () => {
   });
 
   /**
+   * Input: an open session, and the expired session route requested without
+   * Sec-Fetch-Site, as by a link from another site in a browser that does not
+   * send it.
+   * Expected: the session cookie is kept.
+   */
+  test('un navigateur sans Sec-Fetch-Site ne déconnecte pas une session ouverte', async ({
+    auth,
+    context,
+  }) => {
+    await auth.signIn();
+
+    const response = await context.request.get(
+      '/api/auth/session-expiree?redirect=/mon-compte',
+      { maxRedirects: 0 },
+    );
+
+    expect(response.status()).toBe(307);
+    expect(response.headers()['set-cookie']).toBeUndefined();
+    expect(await hasSessionCookie(context)).toBe(true);
+  });
+
+  /**
+   * Input: a page of the site sent to the expired session route while the
+   * cookie already holds another session, open, from a login in another tab.
+   * Expected: the cookie of the open session is kept.
+   */
+  test('une session ouverte entre-temps dans un autre onglet est conservée', async ({
+    auth,
+    context,
+  }) => {
+    await auth.signIn({ sessionId: 'session_ouverte_ailleurs' });
+
+    const response = await context.request.get(
+      '/api/auth/session-expiree?redirect=/mon-compte',
+      { headers: { 'Sec-Fetch-Site': 'same-origin' }, maxRedirects: 0 },
+    );
+
+    expect(response.status()).toBe(307);
+    expect(response.headers()['set-cookie']).toBeUndefined();
+    expect(await hasSessionCookie(context)).toBe(true);
+  });
+
+  /**
    * Input: a session the API has closed (GET /auth/session/ answers 401), and
    * a link from another site, such as the API key e-mail, to /mon-compte/cles-api.
    * Expected: the cookie is cleared, the login page shows the expired session

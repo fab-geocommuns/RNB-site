@@ -5,6 +5,8 @@ const SECRET = process.env.NEXTAUTH_SECRET || 'test-secret-do-not-use-in-prod';
 
 export type FakeUser = {
   username: string;
+  // RNB-coeur user id, which next-auth keeps as `sub`
+  userId?: string;
   // RNB-coeur session id, kept in the JWT only
   sessionId: string;
   // Last check of the API session (ms); 25 h ago makes the site check it again
@@ -41,6 +43,7 @@ export async function signInAs(
   const token = await encode({
     token: {
       name: merged.username,
+      sub: merged.userId,
       username: merged.username,
       sessionId: merged.sessionId,
       sessionCheckedAt: merged.sessionCheckedAt ?? Date.now(),

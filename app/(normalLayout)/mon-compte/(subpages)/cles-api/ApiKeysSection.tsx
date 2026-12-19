@@ -100,7 +100,6 @@ export default function ApiKeysSection({
     setIsBusy(true);
     setNameError(null);
     setFailed(false);
-    setCreatedKey(null);
     try {
       setCreatedKey(await rnbApi.post<CreatedApiKey>(endpoint, { name }));
       setName('');

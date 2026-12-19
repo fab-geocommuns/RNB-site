@@ -12,16 +12,18 @@ import { expireCookie, isSessionCookieName } from '@/utils/sessionCookie';
 
 // Ends a session the API no longer accepts: clears the next-auth cookie (its
 // JWT keeps the dead session id) and sends to the login page. Reached by a
-// server redirect or by `useRnbApi` in the browser. A GET from another site
-// (link, image) only clears a session the API has already closed, so it signs
-// nobody out.
+// server redirect or by `useRnbApi` in the browser. The cookie is cleared only
+// once the API confirms its session is closed: a login in another tab may
+// have replaced the refused session, and a GET from another site (link,
+// image) must sign nobody out.
 const LEGITIMATE_FETCH_SITES = new Set(['same-origin', 'none']);
 
-async function isApiSessionClosed(): Promise<boolean> {
+// Session the cookie holds now, not necessarily the one the API refused
+async function currentSessionState(): Promise<ApiSessionState> {
   const sessionId = await getSessionId();
-  if (!sessionId) return false;
-  // State unknown: the session is kept
-  return (await checkApiSession(sessionId)) === ApiSessionState.Closed;
+  // An unreadable cookie holds no session to keep
+  if (!sessionId) return ApiSessionState.Closed;
+  return checkApiSession(sessionId);
 }
 
 export async function GET(request: NextRequest) {
@@ -32,12 +34,15 @@ export async function GET(request: NextRequest) {
     new URL(loginAfterSessionExpiredUrl(redirectTo), request.url),
   );
 
-  // Absent on an old browser: the request is trusted
-  const fetchSite = request.headers.get('sec-fetch-site');
+  const state = await currentSessionState();
+  // API unreachable: a page of the site has just seen the session refused,
+  // a request from elsewhere (or without Sec-Fetch-Site) proves nothing
+  const fromSite = LEGITIMATE_FETCH_SITES.has(
+    request.headers.get('sec-fetch-site') ?? '',
+  );
   if (
-    fetchSite &&
-    !LEGITIMATE_FETCH_SITES.has(fetchSite) &&
-    !(await isApiSessionClosed())
+    state === ApiSessionState.Open ||
+    (state === ApiSessionState.Unknown && !fromSite)
   ) {
     return response;
   }

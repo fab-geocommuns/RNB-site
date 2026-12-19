@@ -212,8 +212,10 @@ export default function SecuritySettings({
           onEnrolled={() => setPassword('')}
           initialSetup={setup}
           redirectUrl={PAGE_PATH}
-          onLogInAgain={() =>
-            signOut({ callbackUrl: `/connexion?redirect=${PAGE_PATH}` })
+          onLogInAgain={(redirectAfterLogin = PAGE_PATH) =>
+            signOut({
+              callbackUrl: `/connexion?redirect=${encodeURIComponent(redirectAfterLogin)}`,
+            })
           }
         />
       </>

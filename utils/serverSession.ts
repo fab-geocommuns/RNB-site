@@ -36,14 +36,22 @@ export async function requireSession(currentPath: string): Promise<Session> {
   );
 }
 
-export async function getSessionId(): Promise<string | null> {
-  const token = await getToken({
+async function readSessionJwt() {
+  return getToken({
     // getToken only reads the cookies and headers of the request: the URL is
     // a placeholder
     req: new NextRequest('http://localhost', { headers: await headers() }),
     cookieName: SESSION_COOKIE_NAME,
   });
-  return token?.sessionId ?? null;
+}
+
+export async function getSessionId(): Promise<string | null> {
+  return (await readSessionJwt())?.sessionId ?? null;
+}
+
+// RNB-coeur user id, set by next-auth from the user returned at login
+export async function getSessionUserId(): Promise<string | null> {
+  return (await readSessionJwt())?.sub ?? null;
 }
 
 // Authenticated API client of a server page: a session refused by the API ends

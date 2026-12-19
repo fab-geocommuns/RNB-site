@@ -1,6 +1,9 @@
 import { Page, Route } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
-import { readSessionJwt } from '@/tests/fixtures/utils/auth-mock';
+import {
+  readSessionJwt,
+  SESSION_COOKIE_NAME,
+} from '@/tests/fixtures/utils/auth-mock';
 
 // Accounts and codes understood by the `/login/` stub of tests/mock-server
 const PASSWORD = 'mot-de-passe';
@@ -632,6 +635,49 @@ test.describe('Connexion avec double authentification', () => {
     );
     // The password is dropped once the backup codes are shown
     await expect(form.getByLabel('Mot de passe')).toHaveValue('');
+
+    // The activation kept the API keys: the new login, now with a code (the
+    // `mfa@` account of the stub), leads to their review
+    await form.getByLabel('Email').fill('mfa@exemple.fr');
+    await form.getByLabel('Mot de passe').fill(PASSWORD);
+    await submitCredentials(page);
+    await codeField(page).fill('123456');
+    await submitCode(page);
+    await waitForKeysReview(page);
+  });
+
+  /**
+   * Input: a tab signed in with the account A, whose session cookie is then
+   * cleared without telling the tab (as the expired session route does), and
+   * a login with a required enrollment in a second tab.
+   * Expected: once the second tab opens its session, the first one reads its
+   * session again and follows the new account.
+   */
+  test('enrôlement obligatoire : les autres onglets suivent le compte connecté', async ({
+    auth,
+    context,
+    page,
+    httpMocker,
+  }) => {
+    httpMocker.post('/auth/mfa/setup/?from=site', { body: MFA_SETUP });
+    httpMocker.post('/auth/mfa/confirm/?from=site', {
+      body: { login_code: 'code-enrolement', backup_codes: BACKUP_CODES },
+    });
+    await auth.signIn({ username: 'compte-a' });
+    const otherTab = await context.newPage();
+    await otherTab.goto('/a-propos');
+    await otherTab.waitForLoadState('networkidle');
+    await context.clearCookies({ name: SESSION_COOKIE_NAME });
+    const reread = otherTab.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/auth/session',
+    );
+
+    await logIn({ page, email: 'enrolement-obligatoire@exemple.fr' });
+    await codeField(page).fill('654321');
+    await page.getByRole('button', { name: 'Activer' }).click();
+    await page.getByRole('button', { name: 'Continuer' }).click();
+
+    expect((await (await reread).json()).username).toBe('enrole');
   });
 
   test('enrôlement obligatoire : si l’ouverture de session lève une erreur, les codes restent affichés', async ({

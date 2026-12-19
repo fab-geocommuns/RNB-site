@@ -192,6 +192,43 @@ test.describe("Mes clés d'API", () => {
     await expect(page.getByTestId('created-api-key')).toHaveCount(0);
   });
 
+  /**
+   * Input: a key created, then a second creation with a name the API refuses
+   * (400 on the field).
+   * Expected: the field shows the refusal and the first key stays on screen,
+   * its only display.
+   */
+  test('une clé créée reste affichée quand la création suivante est refusée', async ({
+    auth,
+    httpMocker,
+    page,
+  }) => {
+    httpMocker.post(KEYS_PATH, { status: 201, body: NEW_KEY });
+    // Registered after the mocker, so it runs first: the second creation fails
+    let creations = 0;
+    await page.route(
+      (url) => url.pathname === '/api/rnb/auth/users/me/api_keys',
+      (route) =>
+        creations++ === 0
+          ? route.fallback()
+          : route.fulfill({
+              status: 400,
+              json: { name: ['Ce champ ne peut être vide.'] },
+            }),
+    );
+    await auth.signIn();
+    await openPage(page);
+    await createKey({ page, name: NEW_KEY.name });
+    await expect(page.getByTestId('created-api-key')).toHaveText(NEW_KEY.key);
+
+    await createKey({ page, name: '   ' });
+
+    await expect(
+      productionSection(page).getByText('Ce champ ne peut être vide.'),
+    ).toBeVisible();
+    await expect(page.getByTestId('created-api-key')).toHaveText(NEW_KEY.key);
+  });
+
   test('une panne à la création affiche un message générique', async ({
     auth,
     httpMocker,
@@ -325,7 +362,7 @@ test.describe('Vérification des clés après un changement de sécurité', () =
       (url) =>
         url.pathname === '/connexion' &&
         url.searchParams.get('redirect') ===
-          `${PAGE_PATH}?verification=mot-de-passe`,
+          `${PAGE_PATH}?verification=mot-de-passe&compte=MTI`,
     );
     const form = page.getByTestId('login-form');
     await form.getByLabel('Email').fill('sans-mfa@exemple.fr');
@@ -342,5 +379,24 @@ test.describe('Vérification des clés après un changement de sécurité', () =
     await expect(
       page.getByText('Votre mot de passe a été changé.'),
     ).toBeVisible();
+  });
+
+  /**
+   * Input: the review link of a password reset for the account 12 (`MTI`),
+   * opened while the account 7 is signed in.
+   * Expected: the keys of the account 7 are listed without the review notice.
+   */
+  test('après le changement de mot de passe d’un autre compte, aucune vérification n’est annoncée', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn({ userId: '7' });
+
+    await openPage(page, `${PAGE_PATH}?verification=mot-de-passe&compte=MTI`);
+
+    await expect(
+      productionSection(page).getByRole('cell', { name: 'Script FME' }),
+    ).toBeVisible();
+    await expect(page.getByText("Vérifiez vos clés d'API")).toHaveCount(0);
   });
 });

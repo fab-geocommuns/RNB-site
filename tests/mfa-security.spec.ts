@@ -649,7 +649,7 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(passwordField(page)).toHaveValue('');
   });
 
-  test('activation : si la session ne se rouvre pas, les codes restent affichés et « Se reconnecter » ramène à la page', async ({
+  test('activation : si la session ne se rouvre pas, les codes restent affichés et « Se reconnecter » mène à la vérification des clés', async ({
     page,
     auth,
     httpMocker,
@@ -682,10 +682,12 @@ test.describe('Sécurité dans Mon compte', () => {
     );
 
     await page.getByRole('button', { name: 'Se reconnecter' }).click();
+    // The activation kept the API keys: the new login leads to their review
     await page.waitForURL(
       (url) =>
         url.pathname === '/connexion' &&
-        url.searchParams.get('redirect') === PAGE_PATH,
+        url.searchParams.get('redirect') ===
+          `/mon-compte/cles-api?verification=double-authentification&redirect=${encodeURIComponent(PAGE_PATH)}`,
     );
     expect(await getSession(page)).toEqual({});
   });
@@ -695,7 +697,7 @@ test.describe('Sécurité dans Mon compte', () => {
     page,
     auth,
   }) => {
-    await auth.signIn({ username: 'mfa', sessionId: 'session-inconnue' });
+    await auth.signIn({ username: 'mfa', sessionId: 'session_fermee' });
 
     await page.goto(PAGE_PATH);
 

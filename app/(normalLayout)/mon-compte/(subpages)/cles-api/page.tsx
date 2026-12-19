@@ -5,11 +5,16 @@ import {
   API_KEYS_PAGE_PATH,
   ApiKey,
   ApiKeyEnvironment,
+  KEYS_REVIEW_ACCOUNT_PARAM,
   keysReviewUrl,
   parseKeysVerification,
 } from '@/utils/apiKeys';
 import { RnbApi, RnbApiError } from '@/utils/rnbApi';
-import { createSessionRnbApi, requireSession } from '@/utils/serverSession';
+import {
+  createSessionRnbApi,
+  getSessionUserId,
+  requireSession,
+} from '@/utils/serverSession';
 import ApiKeysSection from './ApiKeysSection';
 import ApiKeysReviewNotice from './ApiKeysReviewNotice';
 
@@ -55,20 +60,38 @@ async function loadSandboxKeys(
   }
 }
 
+// The reset link names its account by its id in base64, without padding
+async function isSignedInAccount(account: string): Promise<boolean> {
+  return (
+    Buffer.from(account, 'base64url').toString() === (await getSessionUserId())
+  );
+}
+
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const params = await searchParams;
-  const verification = parseKeysVerification(params.verification);
+  const requestedVerification = parseKeysVerification(params.verification);
   const redirectParam =
     typeof params.redirect === 'string' ? params.redirect : null;
-  const currentPath = verification
-    ? keysReviewUrl({ verification, redirect: redirectParam ?? undefined })
+  const accountParam = params[KEYS_REVIEW_ACCOUNT_PARAM];
+  const account = typeof accountParam === 'string' ? accountParam : undefined;
+  const currentPath = requestedVerification
+    ? keysReviewUrl({
+        verification: requestedVerification,
+        redirect: redirectParam ?? undefined,
+        account,
+      })
     : API_KEYS_PAGE_PATH;
 
   await requireSession(currentPath);
+  // A password reset of another account: nothing to review for this one
+  const verification =
+    account && !(await isSignedInAccount(account))
+      ? null
+      : requestedVerification;
   const rnbApi = await createSessionRnbApi(currentPath);
   const [productionKeys, sandboxKeys] = await Promise.all([
     rnbApi.get<ApiKey[]>(API_KEYS_ENDPOINT[ApiKeyEnvironment.Production]),
