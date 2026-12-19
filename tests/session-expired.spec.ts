@@ -159,6 +159,51 @@ test.describe('Session refusée par l’API', () => {
   });
 
   /**
+   * Input: a page of the site sent to the expired session route, its return
+   * path being the key review after a password change, while the cookie
+   * already holds another session, open, from a login in another tab.
+   * Expected: back on the key review, not on the edition map where the login
+   * page sends an open session.
+   */
+  test('une session ouverte entre-temps ramène à la page demandée', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn({ sessionId: 'session_ouverte_ailleurs' });
+    const keysReview = '/mon-compte/cles-api?verification=mot-de-passe';
+
+    await page.goto(
+      `/api/auth/session-expiree?redirect=${encodeURIComponent(keysReview)}`,
+    );
+
+    await expect(page).toHaveURL(keysReview);
+    await expect(
+      page.getByRole('heading', { name: "Mes clés d'API" }),
+    ).toBeVisible();
+  });
+
+  /**
+   * Input: an open session, and a return path that the browser resolves to
+   * another site once it drops the tab (`/\t/evil.test/`).
+   * Expected: the redirect stays on the site, at its home page.
+   */
+  test('une session ouverte ne permet pas de redirection hors du site', async ({
+    auth,
+    context,
+  }) => {
+    await auth.signIn();
+
+    const response = await context.request.get(
+      `/api/auth/session-expiree?redirect=${encodeURIComponent('/\t/evil.test/')}`,
+      { maxRedirects: 0 },
+    );
+
+    const location = new URL(response.headers().location);
+    expect(location.host).toBe(new URL(response.url()).host);
+    expect(location.pathname).toBe('/');
+  });
+
+  /**
    * Input: a session the API has closed (GET /auth/session/ answers 401), and
    * a link from another site, such as the API key e-mail, to /mon-compte/cles-api.
    * Expected: the cookie is cleared, the login page shows the expired session

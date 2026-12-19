@@ -3,6 +3,15 @@
 
 export const RELAY_BASE_PATH = '/api/rnb';
 
+// Account of the session a page shows, sent by `useRnbApi`. A login in another
+// tab replaces the cookie before this page reads its session again: the relay
+// then refuses the call rather than send it on behalf of the new account.
+export const RELAY_ACCOUNT_HEADER = 'X-Site-Account';
+
+// Header-safe whatever the username
+export const relayAccountHeaderValue = (username: string | undefined) =>
+  encodeURIComponent(username ?? '');
+
 type RelayMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 const RNB_ID = /^[0-9a-zA-Z]{4}-?[0-9a-zA-Z]{4}-?[0-9a-zA-Z]{4}$/;

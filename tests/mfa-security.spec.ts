@@ -2,11 +2,14 @@ import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
 import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
 import { readSessionJwt } from '@/tests/fixtures/utils/auth-mock';
+import { HttpMocker } from '@/tests/fixtures/utils/http-mock';
 
 // Session ids understood by the `/auth/mfa/status/` stub of tests/mock-server
 const MFA_USER = { username: 'mfa', sessionId: 'jeton-mfa' };
 const USER_WITHOUT_APP = {
   username: 'sans-application',
+  // The account of the `code-enrolement` login code of the mock server
+  userId: '7',
   sessionId: 'jeton-sans-application',
 };
 
@@ -649,12 +652,15 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(passwordField(page)).toHaveValue('');
   });
 
-  test('activation : si la session ne se rouvre pas, les codes restent affichés et « Se reconnecter » mène à la vérification des clés', async ({
+  // Activation whose session does not open again (`code-inconnu`), up to the
+  // "Se reconnecter" button
+  const activateWithoutSession = async ({
     page,
-    auth,
     httpMocker,
+  }: {
+    page: Page;
+    httpMocker: HttpMocker;
   }) => {
-    await auth.signIn(USER_WITHOUT_APP);
     httpMocker.post('/auth/mfa/setup/?from=site', { body: MFA_SETUP });
     // Refused by the exchange stub: the `mfa-enrollment` sign-in fails
     httpMocker.post('/auth/mfa/confirm/?from=site', {
@@ -670,6 +676,18 @@ test.describe('Sécurité dans Mon compte', () => {
     await codeField(page).fill('654321');
     await page.getByRole('button', { name: 'Activer', exact: true }).click();
     await page.getByRole('button', { name: 'Continuer' }).click();
+  };
+
+  // The account 7 (`Nw` in base64) of USER_WITHOUT_APP
+  const KEYS_REVIEW_AFTER_ACTIVATION = `/mon-compte/cles-api?verification=double-authentification&redirect=${encodeURIComponent(PAGE_PATH)}&compte=Nw`;
+
+  test('activation : si la session ne se rouvre pas, les codes restent affichés et « Se reconnecter » mène à la vérification des clés', async ({
+    page,
+    auth,
+    httpMocker,
+  }) => {
+    await auth.signIn(USER_WITHOUT_APP);
+    await activateWithoutSession({ page, httpMocker });
 
     await expect(
       page.getByText(
@@ -686,10 +704,36 @@ test.describe('Sécurité dans Mon compte', () => {
     await page.waitForURL(
       (url) =>
         url.pathname === '/connexion' &&
-        url.searchParams.get('redirect') ===
-          `/mon-compte/cles-api?verification=double-authentification&redirect=${encodeURIComponent(PAGE_PATH)}`,
+        url.searchParams.get('redirect') === KEYS_REVIEW_AFTER_ACTIVATION,
     );
     expect(await getSession(page)).toEqual({});
+  });
+
+  /**
+   * Input: the activation of the account 7 from Sécurité, the session that
+   * does not open again, "Se reconnecter", then a login with the account 12.
+   * Expected: the keys of the account 12 are listed without the review notice
+   * of the activation.
+   */
+  test('activation : la reconnexion avec un autre compte n’annonce pas la vérification des clés', async ({
+    page,
+    auth,
+    httpMocker,
+  }) => {
+    await auth.signIn(USER_WITHOUT_APP);
+    await activateWithoutSession({ page, httpMocker });
+    await page.getByRole('button', { name: 'Se reconnecter' }).click();
+    await page.waitForURL((url) => url.pathname === '/connexion');
+    const keysReview = new URL(page.url()).searchParams.get('redirect');
+    expect(keysReview).toBe(KEYS_REVIEW_AFTER_ACTIVATION);
+
+    await auth.signIn({ userId: '12' });
+    await page.goto(keysReview!);
+
+    await expect(
+      page.getByRole('heading', { name: "Mes clés d'API" }),
+    ).toBeVisible();
+    await expect(page.getByText("Vérifiez vos clés d'API")).toHaveCount(0);
   });
 
   // Session closed elsewhere (password change, 2FA activated in another browser…)

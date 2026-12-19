@@ -1,8 +1,13 @@
 'use client';
 
 import { useSession } from 'next-auth/react';
+import { useMemo } from 'react';
 import { createRnbApi, rnbApi } from '@/utils/rnbApi';
-import { RELAY_BASE_PATH } from '@/utils/apiRelay';
+import {
+  RELAY_ACCOUNT_HEADER,
+  RELAY_BASE_PATH,
+  relayAccountHeaderValue,
+} from '@/utils/apiRelay';
 import { sessionExpiredUrl } from '@/utils/sessionExpired';
 
 // Several calls in flight may get the 401: a single redirection.
@@ -15,15 +20,25 @@ function leaveExpiredSession() {
   window.location.assign(sessionExpiredUrl(`${pathname}${search}${hash}`));
 }
 
-const relayApi = createRnbApi({
-  baseUrl: RELAY_BASE_PATH,
-  onSessionExpired: leaveExpiredSession,
-});
-
-// Signed in: the site relay, which adds the session id server-side; a session
-// the API refuses ends and sends to the login page. Otherwise the public
-// client, so an anonymous report still posts to the API.
+// Signed in: the site relay, which adds the session id server-side, for the
+// account the page shows only; a session the API refuses ends and sends to the
+// login page. Otherwise the public client, so an anonymous report still posts
+// to the API.
 export function useRnbApi() {
-  const { status } = useSession();
-  return status === 'authenticated' ? relayApi : rnbApi;
+  const { status, data: session } = useSession();
+  const signedIn = status === 'authenticated';
+  const username = session?.username;
+  return useMemo(
+    () =>
+      signedIn
+        ? createRnbApi({
+            baseUrl: RELAY_BASE_PATH,
+            headers: {
+              [RELAY_ACCOUNT_HEADER]: relayAccountHeaderValue(username),
+            },
+            onSessionExpired: leaveExpiredSession,
+          })
+        : rnbApi,
+    [signedIn, username],
+  );
 }

@@ -162,12 +162,24 @@ export function isSessionExpiredError(error: unknown): error is RnbApiError {
 
 export type RnbApiClientOptions = Pick<
   RnbApiRequestOptions,
-  'token' | 'baseUrl'
+  'token' | 'baseUrl' | 'headers'
 > & {
   // Given to authenticated clients only: called on a session 401 before the
   // error is thrown. May throw itself (`redirect()` on the server).
   onSessionExpired?: () => void;
 };
+
+function mergeHeaders({
+  base,
+  overrides,
+}: {
+  base?: HeadersInit;
+  overrides?: HeadersInit;
+}): Headers {
+  const merged = new Headers(base);
+  new Headers(overrides).forEach((value, name) => merged.set(name, value));
+  return merged;
+}
 
 export function createRnbApi({
   onSessionExpired,
@@ -180,6 +192,10 @@ export function createRnbApi({
         baseUrl: defaults.baseUrl,
         // Un `token: undefined` passé à l'appel ne doit pas effacer celui du client.
         token: options.token ?? defaults.token,
+        headers: mergeHeaders({
+          base: defaults.headers,
+          overrides: options.headers,
+        }),
       });
     } catch (error) {
       if (onSessionExpired && isSessionExpiredError(error)) {

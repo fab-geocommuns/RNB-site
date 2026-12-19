@@ -18,6 +18,9 @@ describe('safeRedirectPath', () => {
     'https://evil.test/',
     '//evil.test/',
     '/\\evil.test/',
+    '/\t/evil.test/',
+    '/\n/evil.test/',
+    '//',
     'javascript:alert(1)',
   ])("renvoie à l'accueil pour %s", (value) => {
     expect(safeRedirectPath(value)).toBe('/');

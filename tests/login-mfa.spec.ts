@@ -1,9 +1,11 @@
 import { Page, Route } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
+import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
 import {
   readSessionJwt,
   SESSION_COOKIE_NAME,
 } from '@/tests/fixtures/utils/auth-mock';
+import { HttpMocker } from '@/tests/fixtures/utils/http-mock';
 
 // Accounts and codes understood by the `/login/` stub of tests/mock-server
 const PASSWORD = 'mot-de-passe';
@@ -595,9 +597,16 @@ test.describe('Connexion avec double authentification', () => {
     expect(setupCalls.count).toBe(2);
   });
 
-  test('enrôlement obligatoire : si la session ne s’ouvre pas, les codes restent affichés et la reconnexion est proposée', async ({
+  // Required enrollment of `email` whose session does not open
+  // (`code-inconnu`), up to the "Se reconnecter" button
+  const enrollWithoutSession = async ({
     page,
     httpMocker,
+    email,
+  }: {
+    page: Page;
+    httpMocker: HttpMocker;
+    email: string;
   }) => {
     httpMocker.post('/auth/mfa/setup/?from=site', { body: MFA_SETUP });
     // Refused by the exchange stub: the `mfa-enrollment` sign-in fails
@@ -608,10 +617,36 @@ test.describe('Connexion avec double authentification', () => {
       },
     });
 
-    await logIn({ page, email: 'enrolement-obligatoire@exemple.fr' });
+    await logIn({ page, email });
     await codeField(page).fill('654321');
     await page.getByRole('button', { name: 'Activer' }).click();
     await page.getByRole('button', { name: 'Continuer' }).click();
+  };
+
+  // The account `activation-puis-code@` of the mock server asks for a code
+  // once its enrollment is confirmed
+  const setEnrolledByTests = async ({
+    page,
+    enrolled,
+  }: {
+    page: Page;
+    enrolled: boolean;
+  }) => {
+    const response = await page.request.post(
+      `http://${MOCK_HOST}:${MOCK_PORT}/__mfa-enrolled`,
+      { data: { enrolled } },
+    );
+    expect(response.ok()).toBe(true);
+  };
+
+  test('enrôlement obligatoire : si la session ne s’ouvre pas, les codes restent affichés et la reconnexion est proposée', async ({
+    page,
+    httpMocker,
+  }) => {
+    const email = 'activation-puis-code@exemple.fr';
+    await setEnrolledByTests({ page, enrolled: false });
+    await enrollWithoutSession({ page, httpMocker, email });
+    await setEnrolledByTests({ page, enrolled: true });
 
     await expect(
       page.getByText(
@@ -630,20 +665,45 @@ test.describe('Connexion avec double authentification', () => {
     await page.getByRole('button', { name: 'Se reconnecter' }).click();
 
     const form = page.getByTestId('login-form');
-    await expect(form.getByLabel('Email')).toHaveValue(
-      'enrolement-obligatoire@exemple.fr',
-    );
+    await expect(form.getByLabel('Email')).toHaveValue(email);
     // The password is dropped once the backup codes are shown
     await expect(form.getByLabel('Mot de passe')).toHaveValue('');
 
-    // The activation kept the API keys: the new login, now with a code (the
-    // `mfa@` account of the stub), leads to their review
-    await form.getByLabel('Email').fill('mfa@exemple.fr');
+    // The activation kept the API keys: the new login of the account, now with
+    // a code, leads to their review
     await form.getByLabel('Mot de passe').fill(PASSWORD);
     await submitCredentials(page);
     await codeField(page).fill('123456');
     await submitCode(page);
     await waitForKeysReview(page);
+  });
+
+  /**
+   * Input: a required enrollment of `enrolement-obligatoire@` whose session
+   * does not open, "Se reconnecter", then a login with another account
+   * (`mfa@`, with its code).
+   * Expected: the login leads to the requested page, not to the key review
+   * of the activation.
+   */
+  test('enrôlement obligatoire : la reconnexion avec un autre compte n’annonce pas la vérification des clés', async ({
+    page,
+    httpMocker,
+  }) => {
+    await enrollWithoutSession({
+      page,
+      httpMocker,
+      email: 'enrolement-obligatoire@exemple.fr',
+    });
+    await page.getByRole('button', { name: 'Se reconnecter' }).click();
+
+    const form = page.getByTestId('login-form');
+    await form.getByLabel('Email').fill('mfa@exemple.fr');
+    await form.getByLabel('Mot de passe').fill(PASSWORD);
+    await submitCredentials(page);
+    await codeField(page).fill('123456');
+    await submitCode(page);
+
+    await page.waitForURL((url) => url.pathname === '/a-propos');
   });
 
   /**

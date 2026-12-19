@@ -22,6 +22,12 @@ const HISTORY = JSON.parse(
 // GET /auth/mfa/status/ answers, per session id, set through POST /__mfa-status
 const mfaStatusSetByTests = new Map();
 
+// Logins of `ENROLLED_BY_TESTS` ask for a code once a test has confirmed its
+// enrollment, through POST /__mfa-enrolled { enrolled }: the confirmation
+// itself is stubbed in the browser
+const ENROLLED_BY_TESTS = 'activation-puis-code@exemple.fr';
+let enrolledByTests = false;
+
 // GET /contributions/summaries/ fails while set, through
 // POST /__contribution-summaries { fail: true }
 let contributionSummariesFail = false;
@@ -132,6 +138,16 @@ const server = createServer((req, res) => {
     req.on('end', () => {
       const { sessionId, configured } = JSON.parse(raw || '{}');
       mfaStatusSetByTests.set(`Token ${sessionId}`, configured);
+      json(res, 200, {});
+    });
+    return;
+  }
+
+  if (method === 'POST' && path === '/__mfa-enrolled') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      enrolledByTests = !!JSON.parse(raw || '{}').enrolled;
       json(res, 200, {});
     });
     return;
@@ -342,14 +358,17 @@ const server = createServer((req, res) => {
             mfa_setup_suggested: true,
           });
         }
-        if (username === 'enrolement-obligatoire@exemple.fr') {
+        if (
+          username === 'enrolement-obligatoire@exemple.fr' ||
+          (username === ENROLLED_BY_TESTS && !enrolledByTests)
+        ) {
           return mfaError({
             error: 'mfa_setup_required',
             detail:
               "Configurez une application d'authentification pour vous connecter.",
           });
         }
-        if (username === 'mfa@exemple.fr') {
+        if (username === 'mfa@exemple.fr' || username === ENROLLED_BY_TESTS) {
           if (!otp) {
             return mfaError({
               error: 'mfa_required',

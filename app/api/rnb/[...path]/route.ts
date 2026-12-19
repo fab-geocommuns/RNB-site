@@ -1,6 +1,11 @@
 import { NextRequest } from 'next/server';
-import { isSameOriginRequest, relayedApiPath } from '@/utils/apiRelay';
-import { getSessionId } from '@/utils/serverSession';
+import {
+  isSameOriginRequest,
+  RELAY_ACCOUNT_HEADER,
+  relayAccountHeaderValue,
+  relayedApiPath,
+} from '@/utils/apiRelay';
+import { getSessionOwner } from '@/utils/serverSession';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,10 +37,21 @@ async function relay(
     return Response.json({ detail: 'Introuvable.' }, { status: 404 });
   }
 
-  const sessionId = await getSessionId();
-  if (!sessionId) {
+  const owner = await getSessionOwner();
+  if (!owner) {
     return Response.json({ detail: 'Aucune session.' }, { status: 401 });
   }
+  // The page then reads the session it now has (cf. the session expired route)
+  if (
+    request.headers.get(RELAY_ACCOUNT_HEADER) !==
+    relayAccountHeaderValue(owner.username)
+  ) {
+    return Response.json(
+      { detail: 'Session remplacée par une autre connexion.' },
+      { status: 401 },
+    );
+  }
+  const { sessionId } = owner;
 
   const url = new URL(`${process.env.NEXT_PUBLIC_API_BASE}${apiPath}`);
   request.nextUrl.searchParams.forEach((value, key) =>

@@ -51,6 +51,7 @@ type MfaEnrollmentProps = {
       onPostpone?: never;
       redirectUrl?: never;
       onLogInAgain?: never;
+      keysReviewAccount?: never;
     }
   | {
       replacement?: never;
@@ -62,6 +63,9 @@ type MfaEnrollmentProps = {
       redirectUrl: string;
       // Where the new login leads: `redirectUrl` when not given
       onLogInAgain: (redirectAfterLogin?: string) => void;
+      // Signed-in account, as `keysReviewUrl` takes it: the key review shows to
+      // this account only, whoever logs in after a failed sign-in
+      keysReviewAccount?: string;
     }
 );
 
@@ -100,6 +104,7 @@ export default function MfaEnrollment({
   onPostpone,
   redirectUrl,
   onLogInAgain,
+  keysReviewAccount,
 }: MfaEnrollmentProps) {
   const canPostpone = onPostpone !== undefined;
   // A suggested enrollment first asks whether to set it up, without a QR code
@@ -148,6 +153,7 @@ export default function MfaEnrollment({
   const keysReview = keysReviewUrl({
     verification: KeysVerification.Mfa,
     redirect: redirectUrl,
+    account: keysReviewAccount,
   });
 
   const goToRedirectUrl = () => {
