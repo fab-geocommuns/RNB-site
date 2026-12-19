@@ -1,6 +1,6 @@
 'use client';
 
-import { signIn } from 'next-auth/react';
+import { getSession, signIn } from 'next-auth/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Alert } from '@codegouvfr/react-dsfr/Alert';
@@ -60,7 +60,8 @@ type MfaEnrollmentProps = {
       // Called when the user declines, before going to the redirect URL.
       onPostpone?: () => void;
       redirectUrl: string;
-      onLogInAgain: () => void;
+      // Where the new login leads: `redirectUrl` when not given
+      onLogInAgain: (redirectAfterLogin?: string) => void;
     }
 );
 
@@ -143,6 +144,12 @@ export default function MfaEnrollment({
     startSetup();
   };
 
+  // The confirmation keeps the API keys: the next login leads to their review
+  const keysReview = keysReviewUrl({
+    verification: KeysVerification.Mfa,
+    redirect: redirectUrl,
+  });
+
   const goToRedirectUrl = () => {
     // Always given outside a replacement, which never leaves the page
     if (redirectUrl) window.location.href = redirectUrl;
@@ -200,11 +207,9 @@ export default function MfaEnrollment({
         redirect: false,
       });
       if (signInResult?.ok) {
-        // The keys are kept: the user checks them, then goes on
-        window.location.href = keysReviewUrl({
-          verification: KeysVerification.Mfa,
-          redirect: redirectUrl,
-        });
+        // Like the login form: the other tabs read their session again
+        await getSession();
+        window.location.href = keysReview;
         return;
       }
     } catch {
@@ -250,7 +255,9 @@ export default function MfaEnrollment({
         {replacement ? (
           <Button onClick={replacement.onClose}>Terminer</Button>
         ) : signInFailed ? (
-          <Button onClick={onLogInAgain}>Se reconnecter</Button>
+          <Button onClick={() => onLogInAgain?.(keysReview)}>
+            Se reconnecter
+          </Button>
         ) : (
           <Button
             onClick={() => continueToKeysReview(enrollment.login_code)}
@@ -364,7 +371,7 @@ export default function MfaEnrollment({
                 ? {
                     children: 'Se reconnecter',
                     type: 'button',
-                    onClick: onLogInAgain,
+                    onClick: () => onLogInAgain?.(),
                   }
                 : setupFailed
                   ? {

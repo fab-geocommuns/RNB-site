@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { signIn, useSession } from 'next-auth/react';
+import { getSession, signIn, useSession } from 'next-auth/react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Alert } from '@codegouvfr/react-dsfr/Alert';
 import Link from 'next/link';
@@ -66,10 +66,13 @@ export default function ProConnectCallbackPage() {
         redirect: false,
         callbackUrl: destination,
       })
-        .then((result) => {
+        .then(async (result) => {
           if (result?.error) {
             setError(INVALID_LINK_ERROR);
           } else {
+            // Like the login form: the other tabs read their session again,
+            // so their calls and their display follow the new account
+            await getSession();
             router.replace(destination);
           }
         })

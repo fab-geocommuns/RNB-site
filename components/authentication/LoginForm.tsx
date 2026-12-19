@@ -40,12 +40,19 @@ export default function LoginForm() {
   // Back from the code or enrollment step, the focus goes to the email field
   const [focusEmail, setFocusEmail] = useState(false);
 
+  // Set by an enrollment whose login failed: the next login leads there
+  const [redirectAfterEnrollment, setRedirectAfterEnrollment] = useState<
+    string | null
+  >(null);
+
   // Get the redirect query parameter
   const params = useSearchParams();
 
   let redirectUrl = '/edition';
   const redirect = params.get('redirect');
-  if (redirect && isSafeRedirectUrl(redirect)) {
+  if (redirectAfterEnrollment) {
+    redirectUrl = redirectAfterEnrollment;
+  } else if (redirect && isSafeRedirectUrl(redirect)) {
     redirectUrl = redirect;
   }
 
@@ -91,6 +98,11 @@ export default function LoginForm() {
     setLoginError(null);
     setFocusEmail(true);
     setStep(LoginStep.Credentials);
+  };
+
+  const logInAgainAfterEnrollment = (redirectAfterLogin?: string) => {
+    if (redirectAfterLogin) setRedirectAfterEnrollment(redirectAfterLogin);
+    backToCredentials();
   };
 
   const logIn = async () => {
@@ -152,7 +164,7 @@ export default function LoginForm() {
         }
         redirectUrl={redirectUrl}
         onEnrolled={() => setPassword('')}
-        onLogInAgain={backToCredentials}
+        onLogInAgain={logInAgainAfterEnrollment}
       />
     );
   }

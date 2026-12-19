@@ -33,14 +33,21 @@ export const parseKeysVerification = (
 ): KeysVerification | null =>
   Object.values(KeysVerification).find((v) => v === value) ?? null;
 
+// Account whose password was reset, as in the reset link (user id in base64):
+// another account signed in afterwards gets no review notice
+export const KEYS_REVIEW_ACCOUNT_PARAM = 'compte';
+
 export function keysReviewUrl({
   verification,
   redirect,
+  account,
 }: {
   verification: KeysVerification;
   redirect?: string;
+  account?: string;
 }): string {
   const query = new URLSearchParams({ verification });
   if (redirect) query.set('redirect', redirect);
+  if (account) query.set(KEYS_REVIEW_ACCOUNT_PARAM, account);
   return `${API_KEYS_PAGE_PATH}?${query}`;
 }
