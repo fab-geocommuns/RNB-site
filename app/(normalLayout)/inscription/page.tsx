@@ -1,4 +1,4 @@
-import { getServerSession } from 'next-auth/next';
+import { auth } from '@/app/api/auth/[...nextauth]/auth';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import pageTitle from '@/utils/pageTitle';
@@ -12,7 +12,7 @@ export default async function InscriptionPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const session = await getServerSession();
+  const session = await auth();
   if (session) {
     redirect('/edition');
   }

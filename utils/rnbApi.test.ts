@@ -5,6 +5,7 @@ import {
   rnbApiUrl,
   createRnbApi,
   humanizeApiError,
+  SESSION_EXPIRED_MESSAGE,
 } from './rnbApi';
 import { UNEXPECTED_ERROR_MESSAGE } from './actionResult';
 
@@ -133,5 +134,86 @@ describe('rnbApiRequest', () => {
       message: UNEXPECTED_ERROR_MESSAGE,
       data: '<html>502</html>',
     });
+  });
+});
+
+describe('client du relais', () => {
+  it('appelle la base relative du relais sans token ni slash final', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }));
+
+    await createRnbApi({ baseUrl: '/api/rnb' }).patch('/buildings/ABC/', {
+      is_valid: true,
+    });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/rnb/buildings/ABC?from=site');
+    expect(init.headers.has('Authorization')).toBe(false);
+  });
+});
+
+describe('session expirée', () => {
+  const respond = (status: number, body: unknown) =>
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status }));
+
+  it("prévient sur le 401 d'un client authentifié et lève un message de reconnexion", async () => {
+    respond(401, { detail: 'Token non valide.' });
+    const onSessionExpired = vi.fn();
+
+    const request = createRnbApi({
+      baseUrl: '/api/rnb',
+      onSessionExpired,
+    }).put('/notifications/preferences/', { subscribed: true });
+
+    await expect(request).rejects.toMatchObject({
+      status: 401,
+      message: SESSION_EXPIRED_MESSAGE,
+    });
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('laisse remonter ce que lève le rappel (redirect() côté serveur)', async () => {
+    respond(401, { detail: 'Token non valide.' });
+    const redirection = new Error('NEXT_REDIRECT');
+
+    const request = createRnbApi({
+      token: 'session_fermee',
+      onSessionExpired: () => {
+        throw redirection;
+      },
+    }).get('/x/');
+
+    await expect(request).rejects.toBe(redirection);
+  });
+
+  it('ignore un refus MFA attendu (401 avec code d’erreur)', async () => {
+    respond(401, { error: 'mfa_invalid', detail: 'Code invalide.' });
+    const onSessionExpired = vi.fn();
+
+    await expect(
+      createRnbApi({ token: 'tok', onSessionExpired }).post(
+        '/auth/mfa/confirm/',
+        {},
+      ),
+    ).rejects.toMatchObject({ status: 401, message: 'Code invalide.' });
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('ignore le 401 du client public (identifiants refusés)', async () => {
+    respond(401, { detail: 'Identifiants invalides.' });
+
+    await expect(rnbApi.post('/login/', {})).rejects.toMatchObject({
+      status: 401,
+      message: 'Identifiants invalides.',
+    });
+  });
+
+  it('ignore un 403 : connecté mais sans le droit', async () => {
+    respond(403, { detail: 'Interdit' });
+    const onSessionExpired = vi.fn();
+
+    await expect(
+      createRnbApi({ token: 'tok', onSessionExpired }).post('/x/', {}),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(onSessionExpired).not.toHaveBeenCalled();
   });
 });

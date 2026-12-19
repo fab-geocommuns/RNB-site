@@ -21,9 +21,10 @@ import {
   THROTTLED_MESSAGE,
 } from '@/utils/mfa';
 import { rnbApi, RnbApiError } from '@/utils/rnbApi';
+import { keysReviewUrl, KeysVerification } from '@/utils/apiKeys';
 
 type MfaConfirmation = {
-  // Absent from a replacement, which keeps the session and its API token
+  // Absent from a replacement, which keeps the session
   login_code?: string;
   backup_codes: string[];
 };
@@ -189,17 +190,21 @@ export default function MfaEnrollment({
 
   // The API returns the backup codes only once, and `signIn` leaves the page when
   // next-auth is down: the session opens on "Continuer", once they are on screen.
-  const continueToRedirectUrl = async (loginCode: string | undefined) => {
+  const continueToKeysReview = async (loginCode: string | undefined) => {
     setIsSubmitting(true);
     try {
-      // The confirmation renews the API token, even for a session opened at login:
-      // the session is opened again with the returned one-time code
+      // The confirmation closes every session, even one opened at login: a new
+      // one is opened with the returned one-time code
       const signInResult = await signIn('mfa-enrollment', {
         code: loginCode,
         redirect: false,
       });
       if (signInResult?.ok) {
-        goToRedirectUrl();
+        // The keys are kept: the user checks them, then goes on
+        window.location.href = keysReviewUrl({
+          verification: KeysVerification.Mfa,
+          redirect: redirectUrl,
+        });
         return;
       }
     } catch {
@@ -241,17 +246,14 @@ export default function MfaEnrollment({
             ? 'Votre application est configurée, mais la connexion a échoué. Reconnectez-vous avec un code.'
             : null,
         )}
-        <BackupCodes
-          codes={enrollment.backup_codes}
-          apiTokenRenewed={!replacement}
-        />
+        <BackupCodes codes={enrollment.backup_codes} />
         {replacement ? (
           <Button onClick={replacement.onClose}>Terminer</Button>
         ) : signInFailed ? (
           <Button onClick={onLogInAgain}>Se reconnecter</Button>
         ) : (
           <Button
-            onClick={() => continueToRedirectUrl(enrollment.login_code)}
+            onClick={() => continueToKeysReview(enrollment.login_code)}
             disabled={isSubmitting}
           >
             Continuer

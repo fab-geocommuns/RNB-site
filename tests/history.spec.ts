@@ -94,7 +94,7 @@ test.describe("Relecture d'une édition depuis l'historique", () => {
 
     const rollbackRequest = page.waitForRequest(
       (request) =>
-        request.method() === 'POST' && request.url().includes('/rollback/'),
+        request.method() === 'POST' && request.url().includes('/rollback'),
     );
     await rollback(page);
     await rollbackRequest;

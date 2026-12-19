@@ -8,6 +8,7 @@ import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
+import { isSessionExpiredError } from '@/utils/rnbApi';
 import { useRnbApi } from '@/utils/useRnbApi';
 
 export default function NotificationPreferences({
@@ -32,7 +33,8 @@ export default function NotificationPreferences({
       // Back/forward navigation would otherwise restore the stale initial value.
       router.refresh();
     } catch (error) {
-      Sentry.captureException(error);
+      // A dead session already sends to the login page: not a site error.
+      if (!isSessionExpiredError(error)) Sentry.captureException(error);
       setSubscribed(previous);
       setFailed(true);
     } finally {
