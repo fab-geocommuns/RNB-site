@@ -86,7 +86,7 @@ export default async function Page({
       })
     : API_KEYS_PAGE_PATH;
 
-  await requireSession(currentPath);
+  const session = await requireSession(currentPath);
   // A password reset of another account: nothing to review for this one
   const verification =
     account && !(await isSignedInAccount(account))
@@ -138,8 +138,10 @@ export default async function Page({
         </p>
         <div className="fr-my-6v">
           {/* Mounted even without the list: a key just created is shown once
-              and must survive the refresh that follows */}
+              and must survive the refresh that follows, unless that refresh
+              shows another account */}
           <ApiKeysSection
+            key={session.username}
             environment={ApiKeyEnvironment.Sandbox}
             keys={Array.isArray(sandboxKeys) ? sandboxKeys : []}
             unavailableMessage={
@@ -174,6 +176,7 @@ export default async function Page({
         </div>
         <div className="fr-my-6v">
           <ApiKeysSection
+            key={session.username}
             environment={ApiKeyEnvironment.Production}
             keys={productionKeys}
           />

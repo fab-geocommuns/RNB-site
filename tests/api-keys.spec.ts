@@ -114,6 +114,36 @@ test.describe("Mes clés d'API", () => {
     await expect(page.getByText(NEW_KEY.key)).toHaveCount(0);
   });
 
+  /**
+   * Input: a creation sent for the account of the page; another account signs in
+   * from another tab before its answer, so the refresh that follows lists the
+   * keys of that account.
+   * Expected: the key of the first account is no longer shown.
+   */
+  test('une clé créée disparaît quand la page passe à un autre compte', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn();
+    await openPage(page);
+    await page.route('**/api/rnb/auth/users/me/api_keys?*', async (route) => {
+      await auth.signIn({
+        username: 'autre-compte',
+        userId: '13',
+        sessionId: 'session_autre_compte',
+      });
+      await route.fulfill({ status: 201, json: NEW_KEY });
+    });
+    const refreshed = page.waitForResponse((response) =>
+      response.url().includes(`${PAGE_PATH}?_rsc=`),
+    );
+
+    await createKey({ page, name: NEW_KEY.name });
+
+    await (await refreshed).finished();
+    await expect(page.getByText(NEW_KEY.key)).toHaveCount(0);
+  });
+
   test('sur un écran étroit, la clé créée passe à la ligne sans élargir la page', async ({
     auth,
     httpMocker,
