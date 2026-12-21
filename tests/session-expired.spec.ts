@@ -184,24 +184,27 @@ test.describe('Session refusée par l’API', () => {
 
   /**
    * Input: an open session, and a return path that the browser resolves to
-   * another site once it drops the tab (`/\t/evil.test/`).
+   * another site: once it drops the tab (`/\t/evil.test/`), or once it resolves
+   * the dot segment (`/.//evil.test/`).
    * Expected: the redirect stays on the site, at its home page.
    */
-  test('une session ouverte ne permet pas de redirection hors du site', async ({
-    auth,
-    context,
-  }) => {
-    await auth.signIn();
+  for (const path of ['/\t/evil.test/', '/.//evil.test/']) {
+    test(`une session ouverte ne permet pas de redirection hors du site par ${JSON.stringify(path)}`, async ({
+      auth,
+      context,
+    }) => {
+      await auth.signIn();
 
-    const response = await context.request.get(
-      `/api/auth/session-expiree?redirect=${encodeURIComponent('/\t/evil.test/')}`,
-      { maxRedirects: 0 },
-    );
+      const response = await context.request.get(
+        `/api/auth/session-expiree?redirect=${encodeURIComponent(path)}`,
+        { maxRedirects: 0 },
+      );
 
-    const location = new URL(response.headers().location);
-    expect(location.host).toBe(new URL(response.url()).host);
-    expect(location.pathname).toBe('/');
-  });
+      const location = new URL(response.headers().location);
+      expect(location.host).toBe(new URL(response.url()).host);
+      expect(location.pathname).toBe('/');
+    });
+  }
 
   /**
    * Input: a session the API has closed (GET /auth/session/ answers 401), and

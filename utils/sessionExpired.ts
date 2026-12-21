@@ -12,7 +12,8 @@ export const SESSION_EXPIRED_VALUE = 'expiree';
 const PLACEHOLDER_ORIGIN = 'http://site.invalid';
 
 // A path of the site only, judged as the browser resolves it: `/\t/host`
-// loses its tab and becomes `//host`
+// loses its tab and becomes `//host`, `/.//host` loses its dot segment and
+// leaves the path `//host`, another site once resolved again
 export function safeRedirectPath(value: string | null | undefined): string {
   if (!value?.startsWith('/')) return '/';
   let url: URL;
@@ -22,7 +23,9 @@ export function safeRedirectPath(value: string | null | undefined): string {
     // `//` alone: a host left empty
     return '/';
   }
-  if (url.origin !== PLACEHOLDER_ORIGIN) return '/';
+  if (url.origin !== PLACEHOLDER_ORIGIN || url.pathname.startsWith('//')) {
+    return '/';
+  }
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
