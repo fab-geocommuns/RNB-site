@@ -141,7 +141,71 @@ test.describe("Mes clés d'API", () => {
 
     await createKey({ page, name: NEW_KEY.name });
 
-    await (await refreshed).finished();
+    await refreshed;
+    await expect(page.getByText(NEW_KEY.key)).toHaveCount(0);
+  });
+
+  /**
+   * Input: a key just created and shown, the refresh of the page over; the tab
+   * then reads the session of another account signed in elsewhere.
+   * Expected: the key is hidden at once, without any refresh.
+   */
+  test('une clé affichée est masquée dès que l’onglet passe à un autre compte', async ({
+    auth,
+    httpMocker,
+    page,
+  }) => {
+    httpMocker.post(
+      KEYS_PATH,
+      { status: 201, body: NEW_KEY },
+      { name: NEW_KEY.name },
+    );
+    await auth.signIn();
+    const loadRead = page.waitForResponse('**/api/auth/session');
+    await openPage(page);
+    await (await loadRead).finished();
+    const refreshed = page.waitForResponse((response) =>
+      response.url().includes(`${PAGE_PATH}?_rsc=`),
+    );
+    await createKey({ page, name: NEW_KEY.name });
+    await refreshed;
+    await expect(page.getByTestId('created-api-key')).toHaveText(NEW_KEY.key);
+
+    await switchAccountInAnotherTab(page);
+
+    await expect(page.getByText(NEW_KEY.key)).toHaveCount(0);
+  });
+
+  /**
+   * Input: a creation whose answer arrives once the tab has read the session of
+   * another account, the refresh that follows being still pending.
+   * Expected: the key is not shown while the refresh is awaited.
+   */
+  test('une clé reçue après un changement de compte n’est pas affichée avant le rafraîchissement', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn();
+    const loadRead = page.waitForResponse('**/api/auth/session');
+    await openPage(page);
+    await (await loadRead).finished();
+    await page.route('**/api/rnb/auth/users/me/api_keys?*', async (route) => {
+      await switchAccountInAnotherTab(page);
+      await route.fulfill({ status: 201, json: NEW_KEY });
+    });
+    // Never answered: the page stays on the account it was rendered for
+    await page.route(`**${PAGE_PATH}?_rsc=*`, () => {});
+    const refreshAsked = page.waitForRequest(`**${PAGE_PATH}?_rsc=*`);
+
+    await createKey({ page, name: NEW_KEY.name });
+    await refreshAsked;
+
+    // Emptied together with the display of the key
+    await expect(
+      productionSection(page).getByLabel(
+        'Nom de la nouvelle clé de production',
+      ),
+    ).toHaveValue('');
     await expect(page.getByText(NEW_KEY.key)).toHaveCount(0);
   });
 
