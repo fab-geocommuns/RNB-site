@@ -70,16 +70,19 @@ const DateCell = ({ value }: { value: string }) => (
 );
 
 export default function ApiKeysSection({
+  account,
   environment,
   keys,
   unavailableMessage,
 }: {
+  // Owner of the keys: creations and deletions are refused for another account
+  account: string | undefined;
   environment: ApiKeyEnvironment;
   keys: ApiKey[];
   // Shown in place of the list and the form when the keys cannot be read
   unavailableMessage?: string;
 }) {
-  const rnbApi = useRnbApi();
+  const rnbApi = useRnbApi({ account });
   const { status: sessionStatus } = useSession();
   const router = useRouter();
   const endpoint = API_KEYS_ENDPOINT[environment];

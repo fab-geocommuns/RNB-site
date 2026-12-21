@@ -24,10 +24,12 @@ function leaveExpiredSession() {
 // account the page shows only; a session the API refuses ends and sends to the
 // login page. Otherwise the public client, so an anonymous report still posts
 // to the API.
-export function useRnbApi() {
+// `account`: the account a page rendered by the server shows. The browser may
+// already have read the session of another one, signed in from another tab.
+export function useRnbApi({ account }: { account?: string } = {}) {
   const { status, data: session } = useSession();
   const signedIn = status === 'authenticated';
-  const username = session?.username;
+  const username = account ?? session?.username;
   return useMemo(
     () =>
       signedIn

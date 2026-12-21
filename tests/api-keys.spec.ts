@@ -1,6 +1,7 @@
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
 import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
+import { switchAccountInAnotherTab } from '@/tests/fixtures/utils/auth-mock';
 import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
 
 // "Mes clés d'API": the lists are read server-side from tests/mock-server, the
@@ -142,6 +143,33 @@ test.describe("Mes clés d'API", () => {
 
     await (await refreshed).finished();
     await expect(page.getByText(NEW_KEY.key)).toHaveCount(0);
+  });
+
+  /**
+   * Input: a page showing the keys of an account, in a tab that has just read
+   * the session of another account signed in elsewhere; a key is created.
+   * Expected: the site relay refuses it, no key is created for the other account.
+   */
+  test('une clé demandée sur la page d’un compte n’est pas créée pour un autre', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn();
+    const loadRead = page.waitForResponse('**/api/auth/session');
+    await openPage(page);
+    await (await loadRead).finished();
+    // The real relay, past the stub
+    await page.route('**/api/rnb/auth/users/me/api_keys?*', (route) =>
+      route.continue(),
+    );
+    await switchAccountInAnotherTab(page);
+    const creation = page.waitForResponse((response) =>
+      response.url().includes('/api/rnb/auth/users/me/api_keys?'),
+    );
+
+    await createKey({ page, name: NEW_KEY.name });
+
+    expect((await creation).status()).toBe(401);
   });
 
   test('sur un écran étroit, la clé créée passe à la ligne sans élargir la page', async ({
