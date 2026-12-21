@@ -12,11 +12,14 @@ import { isSessionExpiredError } from '@/utils/rnbApi';
 import { useRnbApi } from '@/utils/useRnbApi';
 
 export default function NotificationPreferences({
+  account,
   initialSubscribed,
 }: {
+  // Owner of the preference: a change is refused for another account
+  account: string | undefined;
   initialSubscribed: boolean;
 }) {
-  const rnbApi = useRnbApi();
+  const rnbApi = useRnbApi({ account });
   const { status: sessionStatus } = useSession();
   const router = useRouter();
   const [subscribed, setSubscribed] = useState(initialSubscribed);

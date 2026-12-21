@@ -142,6 +142,7 @@ export default async function Page({
               shows another account */}
           <ApiKeysSection
             key={session.username}
+            account={session.username}
             environment={ApiKeyEnvironment.Sandbox}
             keys={Array.isArray(sandboxKeys) ? sandboxKeys : []}
             unavailableMessage={
@@ -177,6 +178,7 @@ export default async function Page({
         <div className="fr-my-6v">
           <ApiKeysSection
             key={session.username}
+            account={session.username}
             environment={ApiKeyEnvironment.Production}
             keys={productionKeys}
           />

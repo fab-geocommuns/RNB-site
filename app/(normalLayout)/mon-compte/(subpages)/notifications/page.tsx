@@ -5,7 +5,7 @@ import { createSessionRnbApi, requireSession } from '@/utils/serverSession';
 export const metadata = pageTitle('Mon compte');
 
 export default async function Page() {
-  await requireSession('/mon-compte/notifications');
+  const session = await requireSession('/mon-compte/notifications');
 
   const rnbApi = await createSessionRnbApi('/mon-compte/notifications');
   const { subscribed } = await rnbApi.get<{ subscribed: unknown }>(
@@ -20,7 +20,11 @@ export default async function Page() {
   return (
     <>
       <h1>Notifications</h1>
-      <NotificationPreferences initialSubscribed={subscribed} />
+      <NotificationPreferences
+        key={session.username}
+        account={session.username}
+        initialSubscribed={subscribed}
+      />
     </>
   );
 }

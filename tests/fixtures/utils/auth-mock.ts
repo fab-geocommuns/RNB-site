@@ -1,4 +1,4 @@
-import { BrowserContext } from '@playwright/test';
+import { BrowserContext, Page } from '@playwright/test';
 import { decode, encode } from 'next-auth/jwt';
 
 const SECRET = process.env.NEXTAUTH_SECRET || 'test-secret-do-not-use-in-prod';
@@ -69,6 +69,28 @@ export async function signInAs(
       expires: Math.floor(Date.now() / 1000) + 60 * 60,
     },
   ]);
+}
+
+/**
+ * Another account signs in from another tab, then the user returns to `page`:
+ * its browser session becomes the one of that account, its content stays.
+ * Call it once the session read of the page load is over.
+ */
+export async function switchAccountInAnotherTab(page: Page) {
+  const username = 'autre-compte';
+  await signInAs(page.context(), {
+    username,
+    userId: '13',
+    sessionId: 'session_autre_compte',
+  });
+  const sessionRead = page.waitForResponse('**/api/auth/session');
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  const { username: readUsername } = await (await sessionRead).json();
+  if (readUsername !== username) {
+    throw new Error(`The page read the session of ${readUsername}`);
+  }
 }
 
 /** Claims of the session JWT set in the browser, or null when signed out. */
