@@ -83,7 +83,7 @@ export default function ApiKeysSection({
   unavailableMessage?: string;
 }) {
   const rnbApi = useRnbApi({ account });
-  const { status: sessionStatus } = useSession();
+  const { status: sessionStatus, data: session } = useSession();
   const router = useRouter();
   const endpoint = API_KEYS_ENDPOINT[environment];
   const deleteModal = deleteModals[environment];
@@ -96,6 +96,9 @@ export default function ApiKeysSection({
   const [failed, setFailed] = useState(false);
 
   const canAct = sessionStatus === 'authenticated' && !isBusy;
+  // Another account may sign in from another tab before the page is refreshed:
+  // it must not see the key of the account of the page
+  const visibleKey = session?.username === account ? createdKey : null;
 
   const createKey = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -156,11 +159,11 @@ export default function ApiKeysSection({
         </div>
       )}
 
-      {createdKey && (
+      {visibleKey && (
         <Alert
           className={fr.cx('fr-mb-3w')}
           severity="success"
-          title={`Clé créée : ${createdKey.name}`}
+          title={`Clé créée : ${visibleKey.name}`}
           closable={false}
           description={
             <>
@@ -173,11 +176,11 @@ export default function ApiKeysSection({
                   data-testid="created-api-key"
                   style={{ overflowWrap: 'anywhere' }}
                 >
-                  {createdKey.key}
+                  {visibleKey.key}
                 </code>
               </p>
               <CopyButton
-                valueToCopy={createdKey.key}
+                valueToCopy={visibleKey.key}
                 label="Copier la clé"
                 okMsg="Clé copiée"
               />
