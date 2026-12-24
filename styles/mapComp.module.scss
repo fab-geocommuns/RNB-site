@@ -1,7 +1,30 @@
+@import 'vars.scss';
+
 body .map {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
   right: 0;
+}
+
+.mapUnavailable {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+  background-color: var(--background-alt-grey);
+
+  // Centers the alert in the area right of the search field and panels column
+  @media (min-width: $bp-md) {
+    align-items: center;
+    padding: 76px 12px 12px 424px;
+  }
+}
+
+.mapUnavailableAlert {
+  max-width: 36rem;
+  background-color: var(--background-default-grey);
 }
