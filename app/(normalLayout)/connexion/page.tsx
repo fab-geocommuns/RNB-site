@@ -41,7 +41,7 @@ export default async function ConnexionPage({
   }
 
   return (
-    <main className="fr-pt-md-14v" role="main">
+    <main className="fr-pt-md-4w" role="main">
       <div className="fr-container fr-container--fluid fr-mb-md-14v">
         <MfaAuthAnnouncement />
         <div className="fr-grid-row fr-grid-row--gutters">
