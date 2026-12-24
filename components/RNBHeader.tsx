@@ -172,7 +172,9 @@ export default function RNBHeader({ withNavigation = true }: Props) {
         }}
         quickAccessItems={quickActions}
       />
-      <MfaAnnouncement />
+      <MfaAnnouncement
+        isFullscreenPage={!withNavigation || pathname === '/carte'}
+      />
     </>
   );
 }
