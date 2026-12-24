@@ -16,12 +16,16 @@ import { usePathname, useSearchParams } from 'next/navigation';
 // Logo
 import logo from '@/public/images/logo.png';
 import EditRNBButton from './EditRNBButton';
+import MfaAnnouncement from './MfaAnnouncement';
 import NewsletterModal from './home/NewsletterModal';
 import SkipLinks, { headerId } from './SkipLinks';
 
 type Props = {
   withNavigation?: boolean;
 };
+
+// These pages carry their own announcement, `MfaAuthAnnouncement`
+const PAGES_WITHOUT_MFA_BANNER = ['/connexion', '/inscription'];
 
 const explainModal = createModal({
   id: 'explain-edit-rnb',
@@ -171,6 +175,11 @@ export default function RNBHeader({ withNavigation = true }: Props) {
         }}
         quickAccessItems={quickActions}
       />
+      {!PAGES_WITHOUT_MFA_BANNER.includes(pathname) && (
+        <MfaAnnouncement
+          isFullscreenPage={!withNavigation || pathname === '/carte'}
+        />
+      )}
     </>
   );
 }
