@@ -265,10 +265,7 @@
     margin-bottom: 1.5rem;
   }
   .container {
-    position: fixed;
-    top: 10rem;
-    right: -90%;
-    width: 100%;
+    position: relative;
   }
   .detailInfo,
   .detailAddresses {
@@ -293,14 +290,13 @@
     padding: 0;
   }
   .detailSection {
-    position: fixed;
+    position: absolute;
     top: 0;
     margin: 0;
-    margin-top: 10rem;
     background-color: #f6f6f6;
     padding: 1.25rem;
     width: 90%;
-    height: calc(100vh - 9.8125rem);
+    height: 100%;
   }
   .detailSectionOpen {
     left: 0;
@@ -326,20 +322,19 @@
   }
 
   .sidebar {
-    position: fixed;
+    position: absolute;
     top: 0;
-    margin-top: 9rem;
     border-right: none;
     border-bottom: 0.0625rem solid #ddd;
   }
   .responsiveButton {
     display: initial;
-    position: fixed;
+    position: absolute;
     left: calc(90% - 1.875rem);
     background-color: white;
     height: 3.125rem;
     width: 1.875rem;
-    top: 18.75rem;
+    top: 9rem;
     z-index: 1;
     border-radius: 0.1rem;
     border: 0.0625rem solid #ddd;
