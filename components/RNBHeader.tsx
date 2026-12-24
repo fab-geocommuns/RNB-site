@@ -16,6 +16,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 // Logo
 import logo from '@/public/images/logo.png';
 import EditRNBButton from './EditRNBButton';
+import MfaAnnouncement from './MfaAnnouncement';
 import NewsletterModal from './home/NewsletterModal';
 import SkipLinks, { headerId } from './SkipLinks';
 
@@ -171,6 +172,7 @@ export default function RNBHeader({ withNavigation = true }: Props) {
         }}
         quickAccessItems={quickActions}
       />
+      <MfaAnnouncement />
     </>
   );
 }
