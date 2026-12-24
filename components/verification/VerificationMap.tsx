@@ -32,6 +32,7 @@ export const ADDRESS_COLORS = {
   'linked-certified': decisions.text.default.success.default,
   linked: decisions.text.default.warning.default,
   nearby: decisions.text.mention.grey.default,
+  'nearby-certified': decisions.text.default.success.default,
   link: decisions.artwork.major.blueFrance.default,
 };
 
@@ -193,7 +194,13 @@ function installExtra(map: maplibregl.Map) {
     type: 'circle',
     filter: ['==', ['geometry-type'], 'Point'],
     paint: {
-      'circle-radius': ['match', ['get', 'kind'], 'nearby', 4, 6],
+      'circle-radius': [
+        'match',
+        ['get', 'kind'],
+        ['nearby', 'nearby-certified'],
+        4,
+        6,
+      ],
       'circle-color': [
         'match',
         ['get', 'kind'],
@@ -201,6 +208,8 @@ function installExtra(map: maplibregl.Map) {
         ADDRESS_COLORS['linked-certified'],
         'linked',
         ADDRESS_COLORS.linked,
+        'nearby-certified',
+        ADDRESS_COLORS['nearby-certified'],
         ADDRESS_COLORS.nearby,
       ],
       'circle-stroke-color': decisions.background.default.grey.default,

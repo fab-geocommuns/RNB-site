@@ -34,7 +34,8 @@ function formatDate(iso: string) {
 }
 
 export function shareUrl(rnbId: string) {
-  return `${window.location.origin}/verification?q=${encodeURIComponent(rnbId)}`;
+  // Lien vers la vue affichée (/verification/bati ou /verification/validation).
+  return `${window.location.origin}${window.location.pathname}?q=${encodeURIComponent(rnbId)}`;
 }
 
 function ShareButton({ rnbId }: { rnbId: string }) {

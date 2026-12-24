@@ -23,6 +23,7 @@ export default function OrthoPeriodSlider({
         alignItems: 'center',
         gap: fr.spacing('2v'),
         flex: 1,
+        minWidth: 0,
         maxWidth: '22rem',
       }}
     >
