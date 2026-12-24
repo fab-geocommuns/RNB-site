@@ -24,6 +24,9 @@ type Props = {
   withNavigation?: boolean;
 };
 
+// These pages carry their own announcement, `MfaAuthAnnouncement`
+const PAGES_WITHOUT_MFA_BANNER = ['/connexion', '/inscription'];
+
 const explainModal = createModal({
   id: 'explain-edit-rnb',
   isOpenedByDefault: false,
@@ -172,9 +175,11 @@ export default function RNBHeader({ withNavigation = true }: Props) {
         }}
         quickAccessItems={quickActions}
       />
-      <MfaAnnouncement
-        isFullscreenPage={!withNavigation || pathname === '/carte'}
-      />
+      {!PAGES_WITHOUT_MFA_BANNER.includes(pathname) && (
+        <MfaAnnouncement
+          isFullscreenPage={!withNavigation || pathname === '/carte'}
+        />
+      )}
     </>
   );
 }

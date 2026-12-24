@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import pageTitle from '@/utils/pageTitle';
 import styles from '@/styles/login.module.scss';
 import AuthBlock from '@/components/authentication/AuthBlock';
+import MfaAuthAnnouncement from '@/components/authentication/MfaAuthAnnouncement';
 
 export const metadata = pageTitle("S'inscrire");
 
@@ -42,6 +43,7 @@ export default async function InscriptionPage({
   return (
     <main className="fr-pt-md-14v" role="main">
       <div className="fr-container fr-container--fluid fr-mb-md-14v">
+        <MfaAuthAnnouncement />
         <div className="fr-grid-row fr-grid-row--gutters">
           <div className="fr-col-12 fr-col-md-6">
             <div
