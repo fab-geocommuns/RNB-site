@@ -5,13 +5,16 @@
 }
 
 .mainGrid {
-  height: auto;
+  height: 100%;
 }
 
 .sidebar {
   background-color: white;
   border-right: 0.0625rem solid #ddd;
   padding: 2rem 1rem;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .sidebarHeader {
@@ -46,9 +49,6 @@
 
 .timeline {
   position: relative;
-  max-height: calc(100vh - 8.3125rem - 4rem - 4rem);
-  overflow-y: auto;
-  scrollbar-width: thin;
   padding-right: 0.3125rem;
   padding-bottom: 1.875rem;
 }
@@ -145,7 +145,7 @@
   background-color: white;
   border-radius: 0.2rem;
   width: calc(75% - 4rem);
-  height: calc(100vh - 12.1875rem);
+  height: calc(100% - 4rem);
   overflow-y: auto;
 }
 
@@ -317,10 +317,6 @@
     margin-bottom: 0.3rem;
   }
 
-  .mainGrid {
-    height: auto;
-  }
-
   .sidebar {
     position: absolute;
     top: 0;
@@ -334,7 +330,7 @@
     background-color: white;
     height: 3.125rem;
     width: 1.875rem;
-    top: 9rem;
+    top: min(9rem, calc(100% - 3.125rem));
     z-index: 1;
     border-radius: 0.1rem;
     border: 0.0625rem solid #ddd;
