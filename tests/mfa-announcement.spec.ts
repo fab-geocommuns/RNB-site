@@ -12,6 +12,13 @@ const closeButton = (page: Page) =>
   announcement(page).getByRole('button', { name: 'Masquer le message' });
 
 test.describe('Bandeau de la double authentification', () => {
+  test.beforeEach(({ browserName }) => {
+    test.skip(
+      browserName === 'firefox',
+      'Pas de support de WebGL2 sur Firefox headless',
+    );
+  });
+
   test('fermé, il ne revient pas en changeant de page, mais au rechargement', async ({
     page,
   }) => {
