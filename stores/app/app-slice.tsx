@@ -13,11 +13,13 @@ export type AppStore = {
   // Trophées gagnés lors de la dernière action de l'utilisateur, à afficher
   // dans la modale de félicitations (cf. `TrophyWon`). Vidé = rien à montrer.
   wonTrophies: Trophy[];
+  isMfaAnnouncementClosed: boolean;
 };
 
 const initialState: AppStore = {
   alerts: [],
   wonTrophies: [],
+  isMfaAnnouncementClosed: false,
 };
 
 export const appSlice = createSlice({
@@ -32,6 +34,9 @@ export const appSlice = createSlice({
     },
     setWonTrophies(state, action: PayloadAction<Trophy[]>) {
       state.wonTrophies = action.payload;
+    },
+    closeMfaAnnouncement(state) {
+      state.isMfaAnnouncementClosed = true;
     },
   },
 });

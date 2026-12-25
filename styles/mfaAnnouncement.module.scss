@@ -1,0 +1,6 @@
+// On a landscape phone, the header already takes half the screen
+@media (max-height: 26rem) {
+  .onFullscreenPage {
+    display: none;
+  }
+}
