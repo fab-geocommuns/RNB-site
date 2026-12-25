@@ -1,15 +1,15 @@
-import { auth } from '@/app/api/auth/[...nextauth]/auth';
+import { getSessionId } from '@/utils/serverSession';
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.accessToken) {
+  const sessionId = await getSessionId();
+  if (!sessionId) {
     return Response.json({ error: 'Not authenticated' }, { status: 401 });
   }
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_BASE}/auth/pro_connect/logout/`,
     {
-      headers: { Authorization: `Token ${session.accessToken}` },
+      headers: { Authorization: `Token ${sessionId}` },
       redirect: 'manual',
     },
   );

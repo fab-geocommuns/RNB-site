@@ -4,6 +4,17 @@
 import { changePassword } from '@/actions/auth';
 import { useState } from 'react';
 import { Alert } from '@codegouvfr/react-dsfr/Alert';
+import Link from 'next/link';
+import { keysReviewUrl, KeysVerification } from '@/utils/apiKeys';
+
+// The sessions are closed and the API keys kept: the login leads to their review
+const loginThenKeysReviewUrl = (b64UserId: string) =>
+  `/connexion?redirect=${encodeURIComponent(
+    keysReviewUrl({
+      verification: KeysVerification.Password,
+      account: b64UserId,
+    }),
+  )}`;
 
 export default function ChangePasswordForm({
   b64UserId,
@@ -75,7 +86,15 @@ export default function ChangePasswordForm({
         <div className="fr-mb-3w">
           <Alert
             title="Mot de passe changé"
-            description="Votre mot de passe a été changé avec succès. Vous pouvez l'utiliser pour vous connecter."
+            description={
+              <p>
+                Votre mot de passe a été changé avec succès.{' '}
+                <Link href={loginThenKeysReviewUrl(b64UserId)}>
+                  Connectez-vous pour vérifier vos clés d&apos;API
+                </Link>
+                .
+              </p>
+            }
             severity="success"
           />
         </div>

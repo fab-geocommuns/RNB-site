@@ -19,12 +19,33 @@ const HISTORY = JSON.parse(
   readFileSync(new URL('../fixtures/data/history.json', import.meta.url)),
 );
 
-// GET /auth/mfa/status/ answers, per token, set through POST /__mfa-status
+// GET /auth/mfa/status/ answers, per session id, set through POST /__mfa-status
 const mfaStatusSetByTests = new Map();
+
+// Logins of `ENROLLED_BY_TESTS` ask for a code once a test has confirmed its
+// enrollment, through POST /__mfa-enrolled { enrolled }: the confirmation
+// itself is stubbed in the browser
+const ENROLLED_BY_TESTS = 'activation-puis-code@exemple.fr';
+let enrolledByTests = false;
 
 // GET /contributions/summaries/ fails while set, through
 // POST /__contribution-summaries { fail: true }
 let contributionSummariesFail = false;
+
+// GET /auth/users/me/sandbox_api_keys/ answers 502 for these session ids, set
+// through POST /__sandbox-api-keys { sessionId, fail }
+const sandboxKeysFailingSessions = new Set();
+
+// Session id the API refuses: expired or closed elsewhere (401)
+const CLOSED_SESSION = 'Token session_fermee';
+// Session id whose check and sign-out the API answers late: the site must not
+// wait for them
+const SLOW_SESSION = 'Token session_lente';
+const SLOW_SESSION_DELAY_MS = 10_000;
+
+// Calls received on /api/alpha, read through GET /__requests (method, path,
+// query and headers) and cleared by DELETE /__requests
+let receivedRequests = [];
 
 const PORT = Number(process.env.MOCK_SERVER_PORT || 8001);
 const HOST = process.env.MOCK_SERVER_HOST || '127.0.0.1';
@@ -98,13 +119,35 @@ const server = createServer((req, res) => {
   if (path === '/__health') {
     return json(res, 200, { ok: true });
   }
+  if (path === '/__requests') {
+    if (method === 'DELETE') receivedRequests = [];
+    return json(res, 200, receivedRequests);
+  }
+  if (path.startsWith('/api/alpha/')) {
+    receivedRequests.push({
+      method,
+      path,
+      query: Object.fromEntries(u.searchParams),
+      headers: req.headers,
+    });
+  }
   // Lets a test change the MFA status of its own token, as another session would
   if (method === 'POST' && path === '/__mfa-status') {
     let raw = '';
     req.on('data', (chunk) => (raw += chunk));
     req.on('end', () => {
-      const { accessToken, configured } = JSON.parse(raw || '{}');
-      mfaStatusSetByTests.set(`Token ${accessToken}`, configured);
+      const { sessionId, configured } = JSON.parse(raw || '{}');
+      mfaStatusSetByTests.set(`Token ${sessionId}`, configured);
+      json(res, 200, {});
+    });
+    return;
+  }
+
+  if (method === 'POST' && path === '/__mfa-enrolled') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      enrolledByTests = !!JSON.parse(raw || '{}').enrolled;
       json(res, 200, {});
     });
     return;
@@ -115,6 +158,18 @@ const server = createServer((req, res) => {
     req.on('data', (chunk) => (raw += chunk));
     req.on('end', () => {
       contributionSummariesFail = !!JSON.parse(raw || '{}').fail;
+      json(res, 200, {});
+    });
+    return;
+  }
+
+  if (method === 'POST' && path === '/__sandbox-api-keys') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const { sessionId, fail } = JSON.parse(raw || '{}');
+      if (fail) sandboxKeysFailingSessions.add(`Token ${sessionId}`);
+      else sandboxKeysFailingSessions.delete(`Token ${sessionId}`);
       json(res, 200, {});
     });
     return;
@@ -303,14 +358,17 @@ const server = createServer((req, res) => {
             mfa_setup_suggested: true,
           });
         }
-        if (username === 'enrolement-obligatoire@exemple.fr') {
+        if (
+          username === 'enrolement-obligatoire@exemple.fr' ||
+          (username === ENROLLED_BY_TESTS && !enrolledByTests)
+        ) {
           return mfaError({
             error: 'mfa_setup_required',
             detail:
               "Configurez une application d'authentification pour vous connecter.",
           });
         }
-        if (username === 'mfa@exemple.fr') {
+        if (username === 'mfa@exemple.fr' || username === ENROLLED_BY_TESTS) {
           if (!otp) {
             return mfaError({
               error: 'mfa_required',
@@ -337,8 +395,93 @@ const server = createServer((req, res) => {
     });
     return;
   }
-  if (method === 'GET' && path === '/api/alpha/notifications/preferences/') {
-    return json(res, 200, { subscribed: true });
+  if (path === '/api/alpha/notifications/preferences/') {
+    if (req.headers.authorization === CLOSED_SESSION) {
+      return json(res, 401, { detail: 'Token non valide.' });
+    }
+    if (method === 'GET') return json(res, 200, { subscribed: true });
+    if (method === 'PUT') {
+      let raw = '';
+      req.on('data', (chunk) => (raw += chunk));
+      req.on('end', () => {
+        json(res, 200, { subscribed: !!JSON.parse(raw || '{}').subscribed });
+      });
+      return;
+    }
+  }
+  // Daily check of the API session by the site (next-auth `jwt` callback)
+  if (method === 'GET' && path === '/api/alpha/auth/session/') {
+    if (req.headers.authorization === CLOSED_SESSION) {
+      return json(res, 401, { detail: 'Token non valide.' });
+    }
+    if (req.headers.authorization === SLOW_SESSION) {
+      setTimeout(() => {
+        res.writeHead(204);
+        res.end();
+      }, SLOW_SESSION_DELAY_MS);
+      return;
+    }
+    res.writeHead(204);
+    return res.end();
+  }
+  // Server-side reads of /mon-compte/cles-api (cf. tests/api-keys.spec.ts)
+  if (method === 'GET' && path === '/api/alpha/auth/users/me/api_keys/') {
+    return json(res, 200, [
+      {
+        id: 1,
+        name: 'Clé historique',
+        created_at: '2024-03-01T10:00:00Z',
+        last_used_at: null,
+      },
+      {
+        id: 2,
+        name: 'Script FME',
+        created_at: '2026-11-02T09:00:00Z',
+        last_used_at: '2026-12-10T08:00:00Z',
+      },
+    ]);
+  }
+  if (
+    method === 'GET' &&
+    path === '/api/alpha/auth/users/me/sandbox_api_keys/'
+  ) {
+    if (
+      req.headers.authorization === 'Token session_bac_a_sable_en_panne' ||
+      sandboxKeysFailingSessions.has(req.headers.authorization)
+    ) {
+      return json(res, 502, { detail: 'Bac à sable indisponible.' });
+    }
+    if (req.headers.authorization === 'Token session_sans_compte_bac_a_sable') {
+      return json(res, 404, { error: 'no_sandbox_account' });
+    }
+    return json(res, 200, [
+      {
+        id: 5,
+        name: 'Essais QGIS',
+        created_at: '2026-10-20T14:00:00Z',
+        last_used_at: null,
+      },
+    ]);
+  }
+  // Password reset by email link (cf. tests/api-keys.spec.ts)
+  if (
+    method === 'PATCH' &&
+    path === '/api/alpha/auth/change_password/MTI/jeton-de-reinitialisation'
+  ) {
+    res.writeHead(204);
+    return res.end();
+  }
+  // Sign-out of the site (next-auth `events.signOut`)
+  if (method === 'POST' && path === '/api/alpha/auth/logout/') {
+    if (req.headers.authorization === SLOW_SESSION) {
+      setTimeout(() => {
+        res.writeHead(204);
+        res.end();
+      }, SLOW_SESSION_DELAY_MS);
+      return;
+    }
+    res.writeHead(204);
+    return res.end();
   }
   // Server-side read of /mon-compte/securite (cf. tests/mfa-security.spec.ts):
   // `jeton-enrole` is the token of an account that has just activated it,

@@ -1,12 +1,16 @@
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
 import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
+import { readSessionJwt } from '@/tests/fixtures/utils/auth-mock';
+import { HttpMocker } from '@/tests/fixtures/utils/http-mock';
 
-// Tokens understood by the `/auth/mfa/status/` stub of tests/mock-server
-const MFA_USER = { username: 'mfa', accessToken: 'jeton-mfa' };
+// Session ids understood by the `/auth/mfa/status/` stub of tests/mock-server
+const MFA_USER = { username: 'mfa', sessionId: 'jeton-mfa' };
 const USER_WITHOUT_APP = {
   username: 'sans-application',
-  accessToken: 'jeton-sans-application',
+  // The account of the `code-enrolement` login code of the mock server
+  userId: '7',
+  sessionId: 'jeton-sans-application',
 };
 
 const PAGE_PATH = '/mon-compte/securite';
@@ -25,7 +29,6 @@ const INVALID_CODE_MESSAGE =
 const THROTTLED_MESSAGE = 'Trop de tentatives. Réessayez dans une minute.';
 const QR_CODE_ALT =
   "QR code à scanner avec votre application d'authentification";
-const API_TOKEN_RENEWED = "Votre clé d'API a aussi été renouvelée";
 const REPLACEMENT_INTRO =
   "Scannez ce QR code avec votre nouvelle application. Votre application actuelle reste active jusqu'à la confirmation.";
 const ALREADY_CONFIGURED_DETAIL =
@@ -37,6 +40,10 @@ const BACKUP_CODE_SPENT_HINT =
 
 const getSession = async (page: Page) =>
   (await page.request.get('/api/auth/session')).json();
+
+// The session id stays in the JWT, out of `/api/auth/session`
+const sessionIdOf = async (page: Page) =>
+  (await readSessionJwt(page.context()))?.sessionId;
 
 const passwordField = (page: Page) =>
   page.getByLabel('Mot de passe', { exact: true });
@@ -56,20 +63,20 @@ const countPosts = ({ page, path }: { page: Page; path: string }) => {
   return counter;
 };
 
-// What GET /auth/mfa/status/ answers for this token, as if changed by another session
+// What GET /auth/mfa/status/ answers for this session, as if changed by another one
 const setMfaStatus = async ({
   page,
-  accessToken,
+  sessionId,
   configured,
 }: {
   page: Page;
-  accessToken: string;
+  sessionId: string;
   configured: boolean;
 }) => {
   const response = await page.request.post(
     `http://${MOCK_HOST}:${MOCK_PORT}/__mfa-status`,
     {
-      data: { accessToken, configured },
+      data: { sessionId, configured },
     },
   );
   expect(response.ok()).toBe(true);
@@ -153,9 +160,8 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(
       page.getByRole('heading', { name: 'Codes de secours', exact: true }),
     ).toBeFocused();
-    // The API token is kept: no renewal sentence, same session token
-    await expect(page.getByText(API_TOKEN_RENEWED)).toHaveCount(0);
-    expect((await getSession(page)).accessToken).toBe(MFA_USER.accessToken);
+    // A replacement keeps the session
+    expect(await sessionIdOf(page)).toBe(MFA_USER.sessionId);
 
     await page.getByRole('button', { name: 'Terminer' }).click();
     await expect(
@@ -234,7 +240,6 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(
       page.getByRole('button', { name: 'Copier les codes' }),
     ).toBeVisible();
-    await expect(page.getByText(API_TOKEN_RENEWED)).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Terminer' }).click();
     await expect(
@@ -302,11 +307,11 @@ test.describe('Sécurité dans Mon compte', () => {
   }) => {
     const user = {
       username: 'active-ailleurs',
-      accessToken: 'jeton-active-ailleurs',
+      sessionId: 'jeton-active-ailleurs',
     };
     await setMfaStatus({
       page,
-      accessToken: user.accessToken,
+      sessionId: user.sessionId,
       configured: false,
     });
     await auth.signIn(user);
@@ -324,7 +329,7 @@ test.describe('Sécurité dans Mon compte', () => {
       .click();
     await setMfaStatus({
       page,
-      accessToken: user.accessToken,
+      sessionId: user.sessionId,
       configured: true,
     });
     await fillProof({ page });
@@ -343,11 +348,11 @@ test.describe('Sécurité dans Mon compte', () => {
   }) => {
     const user = {
       username: 'supprimee-ailleurs',
-      accessToken: 'jeton-supprimee-ailleurs',
+      sessionId: 'jeton-supprimee-ailleurs',
     };
     await setMfaStatus({
       page,
-      accessToken: user.accessToken,
+      sessionId: user.sessionId,
       configured: true,
     });
     await auth.signIn(user);
@@ -363,7 +368,7 @@ test.describe('Sécurité dans Mon compte', () => {
     await page.getByRole('button', { name: 'Régénérer les codes' }).click();
     await setMfaStatus({
       page,
-      accessToken: user.accessToken,
+      sessionId: user.sessionId,
       configured: false,
     });
     await fillProof({ page, otp: '123456' });
@@ -418,23 +423,29 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(page.getByTestId('backup-codes')).toHaveText(
       BACKUP_CODES.join('\n'),
     );
-    await expect(page.getByText(API_TOKEN_RENEWED)).toBeVisible();
 
-    // The page reloads at the same URL: `next dev` can take more than 5 s to
-    // render it, so assertions start once its response arrived
-    const reloaded = page.waitForResponse(
-      (response) =>
-        response.request().isNavigationRequest() &&
-        new URL(response.url()).pathname === PAGE_PATH,
-    );
+    // The sessions are closed and the API keys kept: the user reviews them,
+    // then goes back to the Sécurité page
     await page.getByRole('button', { name: 'Continuer' }).click();
-    await reloaded;
+    await page.waitForURL(
+      (url) =>
+        url.pathname === '/mon-compte/cles-api' &&
+        url.searchParams.get('verification') === 'double-authentification' &&
+        url.searchParams.get('redirect') === PAGE_PATH,
+    );
+    await expect(page.getByText("Vérifiez vos clés d'API")).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Script FME' })).toBeVisible();
+    expect(setupCalls.count).toBe(1);
+    // A new session is opened with the login code of the confirmation
+    expect(await sessionIdOf(page)).toBe('jeton-enrole');
+
+    // `next dev` can take more than 5 s to render the page, so assertions
+    // start once the client navigation reached it
+    await page.getByRole('link', { name: 'Continuer' }).click();
+    await page.waitForURL((url) => url.pathname === PAGE_PATH);
     await expect(
       page.getByRole('button', { name: "Changer d'application" }),
     ).toBeVisible();
-    expect(setupCalls.count).toBe(1);
-    // The confirmation renews the API token: the session is opened again with it
-    expect((await getSession(page)).accessToken).toBe('jeton-enrole');
   });
 
   test('activation : mot de passe faux, message sur le champ', async ({
@@ -462,9 +473,7 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(page.getByText('Mot de passe incorrect.')).toBeVisible();
     await expect(page.getByAltText(QR_CODE_ALT)).toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe(PAGE_PATH);
-    expect((await getSession(page)).accessToken).toBe(
-      USER_WITHOUT_APP.accessToken,
-    );
+    expect(await sessionIdOf(page)).toBe(USER_WITHOUT_APP.sessionId);
   });
 
   test('ProConnect : lien masqué et message d’information', async ({
@@ -634,7 +643,7 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(
       page.getByRole('button', { name: 'Se reconnecter' }),
     ).toHaveCount(0);
-    expect((await getSession(page)).accessToken).toBe(MFA_USER.accessToken);
+    expect(await sessionIdOf(page)).toBe(MFA_USER.sessionId);
 
     await page.getByRole('button', { name: 'Recommencer' }).click();
     await expect(
@@ -643,12 +652,15 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(passwordField(page)).toHaveValue('');
   });
 
-  test('activation : si la session ne se rouvre pas, les codes restent affichés et « Se reconnecter » ramène à la page', async ({
+  // Activation whose session does not open again (`code-inconnu`), up to the
+  // "Se reconnecter" button
+  const activateWithoutSession = async ({
     page,
-    auth,
     httpMocker,
+  }: {
+    page: Page;
+    httpMocker: HttpMocker;
   }) => {
-    await auth.signIn(USER_WITHOUT_APP);
     httpMocker.post('/auth/mfa/setup/?from=site', { body: MFA_SETUP });
     // Refused by the exchange stub: the `mfa-enrollment` sign-in fails
     httpMocker.post('/auth/mfa/confirm/?from=site', {
@@ -664,6 +676,18 @@ test.describe('Sécurité dans Mon compte', () => {
     await codeField(page).fill('654321');
     await page.getByRole('button', { name: 'Activer', exact: true }).click();
     await page.getByRole('button', { name: 'Continuer' }).click();
+  };
+
+  // The account 7 (`Nw` in base64) of USER_WITHOUT_APP
+  const KEYS_REVIEW_AFTER_ACTIVATION = `/mon-compte/cles-api?verification=double-authentification&redirect=${encodeURIComponent(PAGE_PATH)}&compte=Nw`;
+
+  test('activation : si la session ne se rouvre pas, les codes restent affichés et « Se reconnecter » mène à la vérification des clés', async ({
+    page,
+    auth,
+    httpMocker,
+  }) => {
+    await auth.signIn(USER_WITHOUT_APP);
+    await activateWithoutSession({ page, httpMocker });
 
     await expect(
       page.getByText(
@@ -676,26 +700,68 @@ test.describe('Sécurité dans Mon compte', () => {
     );
 
     await page.getByRole('button', { name: 'Se reconnecter' }).click();
+    // The activation kept the API keys: the new login leads to their review
     await page.waitForURL(
       (url) =>
         url.pathname === '/connexion' &&
-        url.searchParams.get('redirect') === PAGE_PATH,
+        url.searchParams.get('redirect') === KEYS_REVIEW_AFTER_ACTIVATION,
+    );
+    expect(await getSession(page)).toEqual({});
+  });
+
+  /**
+   * Input: the activation of the account 7 from Sécurité, the session that
+   * does not open again, "Se reconnecter", then a login with the account 12.
+   * Expected: the keys of the account 12 are listed without the review notice
+   * of the activation.
+   */
+  test('activation : la reconnexion avec un autre compte n’annonce pas la vérification des clés', async ({
+    page,
+    auth,
+    httpMocker,
+  }) => {
+    await auth.signIn(USER_WITHOUT_APP);
+    await activateWithoutSession({ page, httpMocker });
+    await page.getByRole('button', { name: 'Se reconnecter' }).click();
+    await page.waitForURL((url) => url.pathname === '/connexion');
+    const keysReview = new URL(page.url()).searchParams.get('redirect');
+    expect(keysReview).toBe(KEYS_REVIEW_AFTER_ACTIVATION);
+
+    await auth.signIn({ userId: '12' });
+    await page.goto(keysReview!);
+
+    await expect(
+      page.getByRole('heading', { name: "Mes clés d'API" }),
+    ).toBeVisible();
+    await expect(page.getByText("Vérifiez vos clés d'API")).toHaveCount(0);
+  });
+
+  // Session closed elsewhere (password change, 2FA activated in another browser…)
+  test('session refusée par l’API : fin de session et retour à la connexion', async ({
+    page,
+    auth,
+  }) => {
+    await auth.signIn({ username: 'mfa', sessionId: 'session_fermee' });
+
+    await page.goto(PAGE_PATH);
+
+    await page.waitForURL(
+      (url) =>
+        url.pathname === '/connexion' &&
+        url.searchParams.get('redirect') === PAGE_PATH &&
+        url.searchParams.get('session') === 'expiree',
     );
     expect(await getSession(page)).toEqual({});
   });
 
   for (const { failure, user } of [
     {
-      failure: 'jeton refusé par l’API',
-      user: { username: 'mfa', accessToken: 'jeton-inconnu' },
-    },
-    {
       failure: 'réponse sans état',
-      user: { username: 'mfa', accessToken: 'jeton-etat-illisible' },
+      user: { username: 'mfa', sessionId: 'jeton-etat-illisible' },
     },
     {
       failure: 'session sans nom d’utilisateur',
-      user: { username: '', accessToken: MFA_USER.accessToken },
+      user: { username: '', sessionId: MFA_USER.sessionId },
     },
   ]) {
     test(`page d’erreur du site : ${failure}`, async ({ page, auth }) => {

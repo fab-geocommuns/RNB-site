@@ -1,5 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
+import { SESSION_COOKIE_NAME } from '@/tests/fixtures/utils/auth-mock';
 
 const LOGIN_CHECK = 'verification-onglet';
 
@@ -40,6 +41,32 @@ test.describe('Retour de ProConnect avec un code à usage unique', () => {
     expect(visitedUrls.some((url) => url.includes('jeton-proconnect'))).toBe(
       false,
     );
+  });
+
+  /**
+   * Input: a tab signed in with the account A, whose session cookie is then
+   * cleared without telling the tab (as the expired session route does), and
+   * a ProConnect login in a second tab.
+   * Expected: the first tab reads its session again and follows the new
+   * account, as after a login with the form.
+   */
+  test('les autres onglets suivent le compte connecté', async ({
+    auth,
+    context,
+    page,
+  }) => {
+    await auth.signIn({ username: 'compte-a' });
+    const otherTab = await context.newPage();
+    await otherTab.goto('/a-propos');
+    await otherTab.waitForLoadState('networkidle');
+    await context.clearCookies({ name: SESSION_COOKIE_NAME });
+    const reread = otherTab.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/auth/session',
+    );
+
+    await gotoCallbackFromThisTab(page, 'code=code-valide&redirect=/a-propos');
+
+    expect((await (await reread).json()).username).toBe('agent-proconnect');
   });
 
   test("consomme le code même quand un paramètre error est ajouté à l'URL", async ({
