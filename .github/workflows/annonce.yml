@@ -1,0 +1,36 @@
+name: Annonce de livraison sur Tchap
+on: deployment_status
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  annonce:
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'Production' &&
+      github.event.deployment.creator.login == 'vercel[bot]'
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Récupération du script partagé avec RNB-coeur
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fab-geocommuns/RNB-coeur
+          ref: main
+          sparse-checkout: .github/annonce
+          persist-credentials: false
+
+      - name: Annonce de la PR mise en ligne
+        run: python3 .github/annonce/annonce.py "$GITHUB_REPOSITORY" "$DEPLOYED_SHA"
+        env:
+          DEPLOYED_SHA: ${{ github.event.deployment.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          TCHAP_HOMESERVER_URL: ${{ vars.TCHAP_HOMESERVER_URL }}
+          TCHAP_ACCESS_TOKEN: ${{ secrets.TCHAP_ACCESS_TOKEN }}
+          TCHAP_ANNONCES_ROOM_ID: ${{ secrets.TCHAP_ANNONCES_ROOM_ID }}
+          TCHAP_TECH_ROOM_ID: ${{ secrets.TCHAP_TECH_ROOM_ID }}
