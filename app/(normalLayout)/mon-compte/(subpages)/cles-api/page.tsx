@@ -17,6 +17,7 @@ import {
 } from '@/utils/serverSession';
 import ApiKeysSection from './ApiKeysSection';
 import ApiKeysReviewNotice from './ApiKeysReviewNotice';
+import SessionLostNotice from './SessionLostNotice';
 
 export const metadata = pageTitle('Mon compte');
 
@@ -101,6 +102,7 @@ export default async function Page({
   return (
     <>
       <h1>Mes clés d&apos;API</h1>
+      <SessionLostNotice />
       {verification && (
         <ApiKeysReviewNotice
           verification={verification}

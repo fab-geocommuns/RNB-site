@@ -77,10 +77,15 @@ désactive volontairement le cache ; ne pas le « corriger » sans en parler.
 ### Appels API et authentification
 
 1. Tout appel à RNB-coeur passe par le client de `utils/rnbApi.ts` : `useRnbApi()` côté
-   composant authentifié (token de session), `rnbApi` pour un appel public,
-   `createRnbApi({ token })` côté serveur. Il ajoute la base URL et `?from=site`, sérialise le
-   body et lève une `RnbApiError` (`status`, `data`, `message` prêt à afficher) en cas d'erreur.
+   navigateur, `rnbApi` pour un appel public, `createSessionRnbApi()`
+   (`utils/serverSession.ts`) côté serveur pour un appel connecté. Il ajoute la base URL et
+   `?from=site`, sérialise le body et lève une `RnbApiError` (`status`, `data`, `message` prêt à
+   afficher) en cas d'erreur.
    Ne pas appeler `fetch` nu. Les URL de tuiles MapLibre restent construites à la main.
+   Connecté, `useRnbApi()` passe par le relais `/api/rnb` (`app/api/rnb/[...path]/route.ts`),
+   qui ajoute l'identifiant de session : celui-ci n'arrive jamais au navigateur. Une route
+   appelée ainsi doit figurer dans `RELAYED_ROUTES` (`utils/apiRelay.ts`), sinon le relais
+   répond 404.
 2. Lectures publiques partagées par les slices : `utils/requests.ts`.
 3. Server actions : `actions/auth.ts` (mot de passe).
 4. next-auth (`app/api/auth/[...nextauth]/auth.ts`) : provider `credentials` qui délègue à

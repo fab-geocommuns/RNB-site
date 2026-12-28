@@ -33,7 +33,7 @@ export default async function RootLayout({
   const lang = 'fr';
   const nonce = (await headers()).get('x-nonce');
   await connection();
-  // The session (access token included) ends up in the HTML: the page must
+  // The session (username included) ends up in the HTML: the page must
   // never be cached and shared between users.
   // A next-auth configuration error (missing secret…) must not take down every
   // page: render them as for a visitor.

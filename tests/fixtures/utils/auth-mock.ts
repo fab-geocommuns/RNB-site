@@ -71,6 +71,10 @@ export async function signInAs(
   ]);
 }
 
+/** The user returns to the tab of `page`, which reads its session again. */
+export const returnToTab = (page: Page) =>
+  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
 /**
  * Another account signs in from another tab, then the user returns to `page`:
  * its browser session becomes the one of that account, its content stays.
@@ -84,9 +88,7 @@ export async function switchAccountInAnotherTab(page: Page) {
     sessionId: 'session_autre_compte',
   });
   const sessionRead = page.waitForResponse('**/api/auth/session');
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event('visibilitychange')),
-  );
+  await returnToTab(page);
   const { username: readUsername } = await (await sessionRead).json();
   if (readUsername !== username) {
     throw new Error(`The page read the session of ${readUsername}`);

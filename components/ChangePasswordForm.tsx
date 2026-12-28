@@ -12,7 +12,8 @@ const loginThenKeysReviewUrl = (b64UserId: string) =>
   `/connexion?redirect=${encodeURIComponent(
     keysReviewUrl({
       verification: KeysVerification.Password,
-      account: b64UserId,
+      // Next gives the path parameter still encoded: `MTI%3D` for `MTI=`
+      account: decodeURIComponent(b64UserId),
     }),
   )}`;
 

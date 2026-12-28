@@ -1,7 +1,10 @@
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
 import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
-import { switchAccountInAnotherTab } from '@/tests/fixtures/utils/auth-mock';
+import {
+  returnToTab,
+  switchAccountInAnotherTab,
+} from '@/tests/fixtures/utils/auth-mock';
 import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
 
 // "Mes clés d'API": the lists are read server-side from tests/mock-server, the
@@ -10,6 +13,8 @@ import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
 const PAGE_PATH = '/mon-compte/cles-api';
 const KEYS_PATH = '/auth/users/me/api_keys/?from=site';
 const SANDBOX_KEYS_PATH = '/auth/users/me/sandbox_api_keys/?from=site';
+const SESSION_LOST_MESSAGE =
+  /Vous n'êtes plus connecté, ou la connexion au site est coupée/;
 const NEW_KEY = {
   id: 3,
   name: 'Script Python',
@@ -234,6 +239,56 @@ test.describe("Mes clés d'API", () => {
     await createKey({ page, name: NEW_KEY.name });
 
     expect((await creation).status()).toBe(401);
+  });
+
+  /**
+   * Input: the keys page of an account signed out from another tab; the user
+   * returns to the page, then clicks the reload button.
+   * Expected: a message explains the disabled buttons, then the reload leads to
+   * the login page.
+   */
+  test('après une déconnexion dans un autre onglet, recharger mène à la connexion', async ({
+    auth,
+    context,
+    page,
+  }) => {
+    await auth.signIn();
+    const loadRead = page.waitForResponse('**/api/auth/session');
+    await openPage(page);
+    await (await loadRead).finished();
+    await context.clearCookies();
+
+    await returnToTab(page);
+
+    await expect(page.getByText(SESSION_LOST_MESSAGE)).toBeVisible();
+    await page.getByRole('button', { name: 'Recharger la page' }).click();
+    await page.waitForURL((url) => url.pathname === '/connexion');
+  });
+
+  /**
+   * Input: a session still open whose read fails when the user returns to the
+   * page (network cut); the network comes back, then the reload button is clicked.
+   * Expected: the same message, then the keys page with its buttons enabled.
+   */
+  test('après une coupure réseau, recharger réactive les boutons', async ({
+    auth,
+    page,
+  }) => {
+    await auth.signIn();
+    const loadRead = page.waitForResponse('**/api/auth/session');
+    await openPage(page);
+    await (await loadRead).finished();
+    await page.route('**/api/auth/session', (route) => route.abort());
+
+    await returnToTab(page);
+
+    await expect(page.getByText(SESSION_LOST_MESSAGE)).toBeVisible();
+    await page.unroute('**/api/auth/session');
+    await page.getByRole('button', { name: 'Recharger la page' }).click();
+    await expect(page.getByText(SESSION_LOST_MESSAGE)).toHaveCount(0);
+    await expect(
+      productionSection(page).getByRole('button', { name: 'Créer une clé' }),
+    ).toBeEnabled();
   });
 
   test('sur un écran étroit, la clé créée passe à la ligne sans élargir la page', async ({
@@ -466,7 +521,7 @@ test.describe('Vérification des clés après un changement de sécurité', () =
   test('après un changement de mot de passe, la connexion mène à la vérification', async ({
     page,
   }) => {
-    await page.goto('/auth/mdp-nouveau/MTI/jeton-de-reinitialisation');
+    await page.goto('/auth/mdp-nouveau/MTI=/jeton-de-reinitialisation');
     await page.getByLabel('Nouveau mot de passe').fill('nouveau-mot-de-passe');
     await page
       .getByLabel('Confirmation du mot de passe')
@@ -484,7 +539,7 @@ test.describe('Vérification des clés après un changement de sécurité', () =
       (url) =>
         url.pathname === '/connexion' &&
         url.searchParams.get('redirect') ===
-          `${PAGE_PATH}?verification=mot-de-passe&compte=MTI`,
+          `${PAGE_PATH}?verification=mot-de-passe&compte=MTI%3D`,
     );
     const form = page.getByTestId('login-form');
     await form.getByLabel('Email').fill('sans-mfa@exemple.fr');

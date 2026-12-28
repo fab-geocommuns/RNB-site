@@ -466,7 +466,7 @@ const server = createServer((req, res) => {
   // Password reset by email link (cf. tests/api-keys.spec.ts)
   if (
     method === 'PATCH' &&
-    path === '/api/alpha/auth/change_password/MTI/jeton-de-reinitialisation'
+    path === '/api/alpha/auth/change_password/MTI%3D/jeton-de-reinitialisation'
   ) {
     res.writeHead(204);
     return res.end();
