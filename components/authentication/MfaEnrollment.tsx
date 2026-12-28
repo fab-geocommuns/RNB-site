@@ -1,6 +1,6 @@
 'use client';
 
-import { signIn } from 'next-auth/react';
+import { getSession, signIn } from 'next-auth/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Alert } from '@codegouvfr/react-dsfr/Alert';
@@ -21,9 +21,10 @@ import {
   THROTTLED_MESSAGE,
 } from '@/utils/mfa';
 import { rnbApi, RnbApiError } from '@/utils/rnbApi';
+import { keysReviewUrl, KeysVerification } from '@/utils/apiKeys';
 
 type MfaConfirmation = {
-  // Absent from a replacement, which keeps the session and its API token
+  // Absent from a replacement, which keeps the session
   login_code?: string;
   backup_codes: string[];
 };
@@ -50,6 +51,7 @@ type MfaEnrollmentProps = {
       onPostpone?: never;
       redirectUrl?: never;
       onLogInAgain?: never;
+      keysReviewAccount?: never;
     }
   | {
       replacement?: never;
@@ -59,7 +61,11 @@ type MfaEnrollmentProps = {
       // Called when the user declines, before going to the redirect URL.
       onPostpone?: () => void;
       redirectUrl: string;
-      onLogInAgain: () => void;
+      // Where the new login leads: `redirectUrl` when not given
+      onLogInAgain: (redirectAfterLogin?: string) => void;
+      // Signed-in account, as `keysReviewUrl` takes it: the key review shows to
+      // this account only, whoever logs in after a failed sign-in
+      keysReviewAccount?: string;
     }
 );
 
@@ -98,6 +104,7 @@ export default function MfaEnrollment({
   onPostpone,
   redirectUrl,
   onLogInAgain,
+  keysReviewAccount,
 }: MfaEnrollmentProps) {
   const canPostpone = onPostpone !== undefined;
   // A suggested enrollment first asks whether to set it up, without a QR code
@@ -141,6 +148,13 @@ export default function MfaEnrollment({
     setApiError(null);
     startSetup();
   };
+
+  // The confirmation keeps the API keys: the next login leads to their review
+  const keysReview = keysReviewUrl({
+    verification: KeysVerification.Mfa,
+    redirect: redirectUrl,
+    account: keysReviewAccount,
+  });
 
   const goToRedirectUrl = () => {
     // Always given outside a replacement, which never leaves the page
@@ -189,17 +203,19 @@ export default function MfaEnrollment({
 
   // The API returns the backup codes only once, and `signIn` leaves the page when
   // next-auth is down: the session opens on "Continuer", once they are on screen.
-  const continueToRedirectUrl = async (loginCode: string | undefined) => {
+  const continueToKeysReview = async (loginCode: string | undefined) => {
     setIsSubmitting(true);
     try {
-      // The confirmation renews the API token, even for a session opened at login:
-      // the session is opened again with the returned one-time code
+      // The confirmation closes every session, even one opened at login: a new
+      // one is opened with the returned one-time code
       const signInResult = await signIn('mfa-enrollment', {
         code: loginCode,
         redirect: false,
       });
       if (signInResult?.ok) {
-        goToRedirectUrl();
+        // Like the login form: the other tabs read their session again
+        await getSession();
+        window.location.href = keysReview;
         return;
       }
     } catch {
@@ -241,17 +257,16 @@ export default function MfaEnrollment({
             ? 'Votre application est configurée, mais la connexion a échoué. Reconnectez-vous avec un code.'
             : null,
         )}
-        <BackupCodes
-          codes={enrollment.backup_codes}
-          apiTokenRenewed={!replacement}
-        />
+        <BackupCodes codes={enrollment.backup_codes} />
         {replacement ? (
           <Button onClick={replacement.onClose}>Terminer</Button>
         ) : signInFailed ? (
-          <Button onClick={onLogInAgain}>Se reconnecter</Button>
+          <Button onClick={() => onLogInAgain?.(keysReview)}>
+            Se reconnecter
+          </Button>
         ) : (
           <Button
-            onClick={() => continueToRedirectUrl(enrollment.login_code)}
+            onClick={() => continueToKeysReview(enrollment.login_code)}
             disabled={isSubmitting}
           >
             Continuer
@@ -362,7 +377,7 @@ export default function MfaEnrollment({
                 ? {
                     children: 'Se reconnecter',
                     type: 'button',
-                    onClick: onLogInAgain,
+                    onClick: () => onLogInAgain?.(),
                   }
                 : setupFailed
                   ? {

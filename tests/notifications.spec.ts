@@ -1,5 +1,6 @@
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
+import { switchAccountInAnotherTab } from '@/tests/fixtures/utils/auth-mock';
 import { UNEXPECTED_ERROR_MESSAGE } from '@/utils/actionResult';
 
 // Server actions are POSTs carrying the Next-Action header.
@@ -85,6 +86,31 @@ test.describe('Préférences de notifications dans Mon compte', () => {
     await page.getByText(TOGGLE_LABEL).click();
   };
 
+  /**
+   * Input: the preference of an account on screen, in a tab that has just read
+   * the session of another account signed in elsewhere; the toggle is clicked.
+   * Expected: the site relay refuses it, the other account keeps its preference.
+   */
+  test('la préférence affichée pour un compte n’est pas enregistrée pour un autre', async ({
+    page,
+  }) => {
+    const loadRead = page.waitForResponse('**/api/auth/session');
+    await page.goto('/mon-compte/notifications');
+    await (await loadRead).finished();
+    // The real relay, past the stub
+    await page.route('**/api/rnb/notifications/preferences?*', (route) =>
+      route.continue(),
+    );
+    await switchAccountInAnotherTab(page);
+    const saved = page.waitForResponse((response) =>
+      response.url().includes('/api/rnb/notifications/preferences?'),
+    );
+
+    await clickToggle(page);
+
+    expect((await saved).status()).toBe(401);
+  });
+
   test("se désabonne en basculant l'interrupteur", async ({
     page,
     httpMocker,
@@ -103,7 +129,7 @@ test.describe('Préférences de notifications dans Mon compte', () => {
     const put = page.waitForRequest(
       (request) =>
         request.method() === 'PUT' &&
-        request.url().includes('/notifications/preferences/'),
+        request.url().includes('/notifications/preferences'),
     );
     await clickToggle(page);
 

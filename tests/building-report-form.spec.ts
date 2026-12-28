@@ -4,6 +4,7 @@
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
 import { buildingSegur } from '@/tests/fixtures/data/buildings';
+import { API_BASE, APP_URL } from '@/tests/config';
 
 const REPORT_TEXT = 'Il manque une adresse';
 
@@ -11,7 +12,7 @@ const submitReport = async (page: Page) => {
   const panel = page.getByTestId('visu-panel');
   await panel.getByPlaceholder(/Envoyez votre signalement/).fill(REPORT_TEXT);
   const request = page.waitForRequest(
-    (req) => req.method() === 'POST' && req.url().includes('/reports/'),
+    (req) => req.method() === 'POST' && /\/reports\/?\?/.test(req.url()),
   );
   await panel.getByRole('button', { name: 'Envoyer mon signalement' }).click();
   await expect(panel.getByText('Signalement envoyé. Merci.')).toBeVisible();
@@ -32,7 +33,7 @@ test.describe('Formulaire de signalement', () => {
     );
   });
 
-  test('connecté, le signalement est envoyé avec le token et sans email', async ({
+  test('connecté, le signalement passe par le relais du site, sans token ni email', async ({
     page,
     auth,
     httpMocker,
@@ -42,7 +43,7 @@ test.describe('Formulaire de signalement', () => {
       { status: 201, body: {} },
       { rnb_id: buildingSegur.rnb_id, text: REPORT_TEXT },
     );
-    await auth.signIn({ accessToken: 'token-de-test' });
+    await auth.signIn();
 
     await page.goto(`/carte?q=${buildingSegur.rnb_id}`);
     const panel = page.getByTestId('visu-panel');
@@ -50,11 +51,12 @@ test.describe('Formulaire de signalement', () => {
     await expect(panel.getByPlaceholder(/adresse email/)).toHaveCount(0);
 
     const request = await submitReport(page);
-    expect(request.headers()['authorization']).toBe('Token token-de-test');
+    expect(request.url()).toBe(`${APP_URL}/api/rnb/reports?from=site`);
+    expect(request.headers()).not.toHaveProperty('authorization');
     expect(request.postDataJSON()).not.toHaveProperty('email');
   });
 
-  test('anonyme, le signalement est envoyé sans token, avec l’email saisi', async ({
+  test('anonyme, le signalement est envoyé à l’API sans token, avec l’email saisi', async ({
     page,
     httpMocker,
   }) => {
@@ -75,6 +77,7 @@ test.describe('Formulaire de signalement', () => {
       .fill('visiteur@example.com');
 
     const request = await submitReport(page);
+    expect(request.url()).toBe(`${API_BASE}/reports/?from=site`);
     expect(request.headers()).not.toHaveProperty('authorization');
   });
 });

@@ -1,5 +1,11 @@
 import { Page, Route } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
+import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
+import {
+  readSessionJwt,
+  SESSION_COOKIE_NAME,
+} from '@/tests/fixtures/utils/auth-mock';
+import { HttpMocker } from '@/tests/fixtures/utils/http-mock';
 
 // Accounts and codes understood by the `/login/` stub of tests/mock-server
 const PASSWORD = 'mot-de-passe';
@@ -63,6 +69,20 @@ const logIn = async (credentials: Credentials) => {
 const getSession = async (page: Page) =>
   (await page.request.get('/api/auth/session')).json();
 
+// The session id stays in the JWT, out of `/api/auth/session`
+const sessionIdOf = async (page: Page) =>
+  (await readSessionJwt(page.context()))?.sessionId;
+
+// After an enrollment the API keys are kept and the other sessions closed: the
+// user reviews the keys before going to the requested page
+const waitForKeysReview = (page: Page) =>
+  page.waitForURL(
+    (url) =>
+      url.pathname === '/mon-compte/cles-api' &&
+      url.searchParams.get('verification') === 'double-authentification' &&
+      url.searchParams.get('redirect') === '/a-propos',
+  );
+
 const codeField = (page: Page) => page.getByLabel('Code à 6 chiffres');
 
 const submitCode = submitCredentials;
@@ -110,7 +130,7 @@ test.describe('Connexion avec double authentification', () => {
     await page.waitForURL((url) => url.pathname === '/a-propos');
     const session = await getSession(page);
     expect(session.username).toBe('sans-mfa');
-    expect(session.accessToken).toBe('jeton-connexion');
+    expect(await sessionIdOf(page)).toBe('jeton-connexion');
   });
 
   test('un mot de passe incorrect affiche le message habituel', async ({
@@ -230,13 +250,17 @@ test.describe('Connexion avec double authentification', () => {
     expect(await getSession(page)).toEqual({});
 
     await page.getByRole('button', { name: 'Continuer' }).click();
-    await page.waitForURL((url) => url.pathname === '/a-propos');
+    await waitForKeysReview(page);
 
-    // Identity and token come from exchanging the login code returned by the confirmation
+    // Identity and session come from exchanging the login code returned by the confirmation
     const session = await getSession(page);
     expect(session.username).toBe('enrole');
     expect(session.groups).toEqual(['Contributors']);
-    expect(session.accessToken).toBe('jeton-enrole');
+    expect(await sessionIdOf(page)).toBe('jeton-enrole');
+
+    await expect(page.getByText("Vérifiez vos clés d'API")).toBeVisible();
+    await page.getByRole('link', { name: 'Continuer' }).click();
+    await page.waitForURL((url) => url.pathname === '/a-propos');
   });
 
   test('enrôlement obligatoire : une panne de next-auth après la confirmation ne fait pas perdre les codes', async ({
@@ -346,7 +370,7 @@ test.describe('Connexion avec double authentification', () => {
     expect((await getSession(page)).username).toBe('enrolement-suggere');
   });
 
-  test('enrôlement suggéré : « Continuer sans activer » est inactif pendant la confirmation, puis « Continuer » rouvre la session avec le jeton renouvelé', async ({
+  test('enrôlement suggéré : « Continuer sans activer » est inactif pendant la confirmation, puis « Continuer » ouvre une nouvelle session', async ({
     page,
     httpMocker,
   }) => {
@@ -393,14 +417,14 @@ test.describe('Connexion avec double authentification', () => {
     await expect(page.getByTestId('backup-codes')).toHaveText(
       BACKUP_CODES.join('\n'),
     );
-    expect((await getSession(page)).accessToken).toBe('jeton-connexion');
+    expect(await sessionIdOf(page)).toBe('jeton-connexion');
     await page.getByRole('button', { name: 'Continuer' }).click();
-    await page.waitForURL((url) => url.pathname === '/a-propos');
+    await waitForKeysReview(page);
 
-    // The confirmation renews the API token: the session is opened again with it
+    // The confirmation closes the sessions: a new one is opened with its login code
     const session = await getSession(page);
     expect(session.username).toBe('enrolement-suggere');
-    expect(session.accessToken).toBe('jeton-renouvele');
+    expect(await sessionIdOf(page)).toBe('jeton-renouvele');
   });
 
   test('l’email et le mot de passe sont figés pendant la connexion', async ({
@@ -573,9 +597,16 @@ test.describe('Connexion avec double authentification', () => {
     expect(setupCalls.count).toBe(2);
   });
 
-  test('enrôlement obligatoire : si la session ne s’ouvre pas, les codes restent affichés et la reconnexion est proposée', async ({
+  // Required enrollment of `email` whose session does not open
+  // (`code-inconnu`), up to the "Se reconnecter" button
+  const enrollWithoutSession = async ({
     page,
     httpMocker,
+    email,
+  }: {
+    page: Page;
+    httpMocker: HttpMocker;
+    email: string;
   }) => {
     httpMocker.post('/auth/mfa/setup/?from=site', { body: MFA_SETUP });
     // Refused by the exchange stub: the `mfa-enrollment` sign-in fails
@@ -586,10 +617,36 @@ test.describe('Connexion avec double authentification', () => {
       },
     });
 
-    await logIn({ page, email: 'enrolement-obligatoire@exemple.fr' });
+    await logIn({ page, email });
     await codeField(page).fill('654321');
     await page.getByRole('button', { name: 'Activer' }).click();
     await page.getByRole('button', { name: 'Continuer' }).click();
+  };
+
+  // The account `activation-puis-code@` of the mock server asks for a code
+  // once its enrollment is confirmed
+  const setEnrolledByTests = async ({
+    page,
+    enrolled,
+  }: {
+    page: Page;
+    enrolled: boolean;
+  }) => {
+    const response = await page.request.post(
+      `http://${MOCK_HOST}:${MOCK_PORT}/__mfa-enrolled`,
+      { data: { enrolled } },
+    );
+    expect(response.ok()).toBe(true);
+  };
+
+  test('enrôlement obligatoire : si la session ne s’ouvre pas, les codes restent affichés et la reconnexion est proposée', async ({
+    page,
+    httpMocker,
+  }) => {
+    const email = 'activation-puis-code@exemple.fr';
+    await setEnrolledByTests({ page, enrolled: false });
+    await enrollWithoutSession({ page, httpMocker, email });
+    await setEnrolledByTests({ page, enrolled: true });
 
     await expect(
       page.getByText(
@@ -608,11 +665,79 @@ test.describe('Connexion avec double authentification', () => {
     await page.getByRole('button', { name: 'Se reconnecter' }).click();
 
     const form = page.getByTestId('login-form');
-    await expect(form.getByLabel('Email')).toHaveValue(
-      'enrolement-obligatoire@exemple.fr',
-    );
+    await expect(form.getByLabel('Email')).toHaveValue(email);
     // The password is dropped once the backup codes are shown
     await expect(form.getByLabel('Mot de passe')).toHaveValue('');
+
+    // The activation kept the API keys: the new login of the account, now with
+    // a code, leads to their review
+    await form.getByLabel('Mot de passe').fill(PASSWORD);
+    await submitCredentials(page);
+    await codeField(page).fill('123456');
+    await submitCode(page);
+    await waitForKeysReview(page);
+  });
+
+  /**
+   * Input: a required enrollment of `enrolement-obligatoire@` whose session
+   * does not open, "Se reconnecter", then a login with another account
+   * (`mfa@`, with its code).
+   * Expected: the login leads to the requested page, not to the key review
+   * of the activation.
+   */
+  test('enrôlement obligatoire : la reconnexion avec un autre compte n’annonce pas la vérification des clés', async ({
+    page,
+    httpMocker,
+  }) => {
+    await enrollWithoutSession({
+      page,
+      httpMocker,
+      email: 'enrolement-obligatoire@exemple.fr',
+    });
+    await page.getByRole('button', { name: 'Se reconnecter' }).click();
+
+    const form = page.getByTestId('login-form');
+    await form.getByLabel('Email').fill('mfa@exemple.fr');
+    await form.getByLabel('Mot de passe').fill(PASSWORD);
+    await submitCredentials(page);
+    await codeField(page).fill('123456');
+    await submitCode(page);
+
+    await page.waitForURL((url) => url.pathname === '/a-propos');
+  });
+
+  /**
+   * Input: a tab signed in with the account A, whose session cookie is then
+   * cleared without telling the tab (as the expired session route does), and
+   * a login with a required enrollment in a second tab.
+   * Expected: once the second tab opens its session, the first one reads its
+   * session again and follows the new account.
+   */
+  test('enrôlement obligatoire : les autres onglets suivent le compte connecté', async ({
+    auth,
+    context,
+    page,
+    httpMocker,
+  }) => {
+    httpMocker.post('/auth/mfa/setup/?from=site', { body: MFA_SETUP });
+    httpMocker.post('/auth/mfa/confirm/?from=site', {
+      body: { login_code: 'code-enrolement', backup_codes: BACKUP_CODES },
+    });
+    await auth.signIn({ username: 'compte-a' });
+    const otherTab = await context.newPage();
+    await otherTab.goto('/a-propos');
+    await otherTab.waitForLoadState('networkidle');
+    await context.clearCookies({ name: SESSION_COOKIE_NAME });
+    const reread = otherTab.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/auth/session',
+    );
+
+    await logIn({ page, email: 'enrolement-obligatoire@exemple.fr' });
+    await codeField(page).fill('654321');
+    await page.getByRole('button', { name: 'Activer' }).click();
+    await page.getByRole('button', { name: 'Continuer' }).click();
+
+    expect((await (await reread).json()).username).toBe('enrole');
   });
 
   test('enrôlement obligatoire : si l’ouverture de session lève une erreur, les codes restent affichés', async ({
@@ -927,7 +1052,7 @@ test.describe('Connexion avec double authentification', () => {
     await expect(continueButton).toBeDisabled();
 
     releaseSignIn();
-    await page.waitForURL((url) => url.pathname === '/a-propos');
+    await waitForKeysReview(page);
     expect(signInCalls.count).toBe(1);
   });
 

@@ -12,7 +12,7 @@
  * un palier supérieur.
  */
 import { useEffect, useState } from 'react';
-import { RnbApi, rnbApi } from '@/utils/rnbApi';
+import { rnbApi } from '@/utils/rnbApi';
 import type { MedalColor } from '@/components/games/summerGames/Medal';
 
 export interface Trophy {
@@ -87,16 +87,14 @@ export function findNewlyWonTrophies(
  * Récupère la liste des trophées gagnés par un utilisateur.
  *
  * @param username utilisateur ciblé
- * @param api client à utiliser (permet de passer le client authentifié de
- *   `useRnbApi`). Par défaut, le client public.
  */
-export async function fetchUserTrophies(
-  username: string,
-  api: RnbApi = rnbApi,
-): Promise<Trophy[]> {
-  return api.get<Trophy[]>(`/user/${encodeURIComponent(username)}/trophies/`, {
-    cache: 'no-cache',
-  });
+export async function fetchUserTrophies(username: string): Promise<Trophy[]> {
+  return rnbApi.get<Trophy[]>(
+    `/user/${encodeURIComponent(username)}/trophies/`,
+    {
+      cache: 'no-cache',
+    },
+  );
 }
 
 /**
@@ -106,10 +104,9 @@ export async function fetchUserTrophies(
  */
 export async function fetchUserTrophiesSafe(
   username: string,
-  api: RnbApi = rnbApi,
 ): Promise<Trophy[]> {
   try {
-    return await fetchUserTrophies(username, api);
+    return await fetchUserTrophies(username);
   } catch (e) {
     console.error(e);
     return [];

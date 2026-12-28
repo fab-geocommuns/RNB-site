@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { expireCookie, isLegacySessionCookieName } from '@/utils/sessionCookie';
 
 // Taken from https://nextjs.org/docs/app/guides/content-security-policy
 function cspMiddleware(request: NextRequest) {
@@ -80,8 +81,24 @@ function cspMiddleware(request: NextRequest) {
   return response;
 }
 
+// A session cookie set before the session id of RNB-coeur holds an API key:
+// next-auth no longer reads it, the browser drops it.
+function expireLegacySessionCookies({
+  request,
+  response,
+}: {
+  request: NextRequest;
+  response: NextResponse;
+}) {
+  for (const { name } of request.cookies.getAll()) {
+    if (isLegacySessionCookieName(name)) expireCookie({ response, name });
+  }
+}
+
 export function middleware(request: NextRequest) {
-  return cspMiddleware(request);
+  const response = cspMiddleware(request);
+  expireLegacySessionCookies({ request, response });
+  return response;
 }
 
 export const config = {

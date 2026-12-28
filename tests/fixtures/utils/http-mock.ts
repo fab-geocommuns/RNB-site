@@ -1,4 +1,6 @@
 import { Page, Route, Request, expect } from '@playwright/test';
+import { APP_URL } from '@/tests/config';
+import { RELAY_BASE_PATH } from '@/utils/apiRelay';
 
 export type MockResponse = {
   status?: number;
@@ -35,6 +37,22 @@ const ABSORBED_HOSTS = [
   'data.geopf.fr',
 ];
 
+// Path of the API call, as stubbed: the relay is called without the trailing
+// slash it adds back
+const apiPathOf = ({
+  request,
+  prefix,
+}: {
+  request: Request;
+  prefix: string;
+}) => {
+  const url = new URL(request.url());
+  const path = url.pathname.replace(prefix, '');
+  const apiPath =
+    prefix === RELAY_BASE_PATH && !path.endsWith('/') ? `${path}/` : path;
+  return apiPath + url.search;
+};
+
 export class HttpMocker {
   private stubs: Stub[] = [];
   private apiBase: URL;
@@ -47,7 +65,12 @@ export class HttpMocker {
     this.apiBase = new URL(apiBase);
   }
 
-  /** Register a stub for a request against the mocked API. */
+  /**
+   * Register a stub for a request against the mocked API. It also answers the
+   * same call made through the site relay (`/api/rnb/...`) by a signed-in
+   * browser; an unstubbed relay call reaches the real relay, then the mock
+   * server (cf. tests/api-relay.spec.ts).
+   */
   on(
     method: Method,
     apiRelativePath: string,
@@ -135,7 +158,28 @@ export class HttpMocker {
     // RNB API: default deny — unrecognized requests fail loudly.
     await this.page.route(
       (url) => url.host === this.apiBase.host,
-      (route, request) => this.handleApiRequest(route, request),
+      (route, request) =>
+        this.handleApiRequest({
+          route,
+          request,
+          prefix: this.apiBase.pathname,
+        }),
+    );
+    // Calls of a signed-in browser, made through the site relay
+    const appHost = new URL(APP_URL).host;
+    await this.page.route(
+      (url) =>
+        url.host === appHost && url.pathname.startsWith(`${RELAY_BASE_PATH}/`),
+      (route, request) => {
+        if (!this.findStub({ request, prefix: RELAY_BASE_PATH })) {
+          return route.continue();
+        }
+        return this.handleApiRequest({
+          route,
+          request,
+          prefix: RELAY_BASE_PATH,
+        });
+      },
     );
 
     // External services we don't test: absorb silently.
@@ -145,11 +189,23 @@ export class HttpMocker {
     );
   }
 
-  private async handleApiRequest(route: Route, request: Request) {
+  private findStub({ request, prefix }: { request: Request; prefix: string }) {
+    const apiPath = apiPathOf({ request, prefix });
+    return this.stubs.find(
+      (s) => s.method === request.method() && s.path === apiPath,
+    );
+  }
+
+  private async handleApiRequest({
+    route,
+    request,
+    prefix,
+  }: {
+    route: Route;
+    request: Request;
+    prefix: string;
+  }) {
     const url = new URL(request.url());
-    const fullPath = url.pathname + url.search;
-    const apiPath = fullPath.replace(this.apiBase.pathname, '');
-    const method = request.method() as Method;
 
     // Vector tile endpoints are absorbed with an empty PBF — they're not
     // worth stubbing individually and we don't assert on them.
@@ -162,12 +218,11 @@ export class HttpMocker {
       return;
     }
 
-    const stub = this.stubs.find(
-      (s) => s.method === method && s.path === apiPath,
-    );
+    const stub = this.findStub({ request, prefix });
 
     if (!stub) {
-      const error = `Unmocked API request: ${method} ${apiPath}`;
+      const apiPath = apiPathOf({ request, prefix });
+      const error = `Unmocked API request: ${request.method()} ${apiPath}`;
       console.error(`[http-mock] ${error}`);
       await route.fulfill({
         status: 599,

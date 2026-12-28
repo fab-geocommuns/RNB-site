@@ -2,7 +2,6 @@ import 'next-auth';
 
 declare module 'next-auth' {
   interface Session {
-    accessToken?: string;
     username?: string;
     groups?: string[];
     authProvider?: string;
@@ -10,6 +9,7 @@ declare module 'next-auth' {
   }
 
   interface User {
+    // RNB-coeur session id, kept in the JWT only
     token: string;
     username: string;
     groups: string[];
@@ -20,7 +20,9 @@ declare module 'next-auth' {
 
 declare module 'next-auth/jwt' {
   interface JWT {
-    accessToken?: string;
+    sessionId?: string;
+    // Last check of the API session (ms since epoch), cf. `authOptions.callbacks.jwt`
+    sessionCheckedAt?: number;
     username?: string;
     groups?: string[];
     authProvider?: string;

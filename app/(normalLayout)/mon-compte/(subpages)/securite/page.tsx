@@ -1,17 +1,16 @@
-import { auth } from '@/app/api/auth/[...nextauth]/auth';
 import { Notice } from '@codegouvfr/react-dsfr/Notice';
-import { redirect } from 'next/navigation';
 import SecuritySettings from './SecuritySettings';
 import pageTitle from '@/utils/pageTitle';
-import { createRnbApi } from '@/utils/rnbApi';
+import {
+  createSessionRnbApi,
+  getSessionUserId,
+  requireSession,
+} from '@/utils/serverSession';
 
 export const metadata = pageTitle('Mon compte');
 
 export default async function Page() {
-  const session = await auth();
-  if (!session) {
-    redirect('/connexion?redirect=/mon-compte/securite');
-  }
+  const session = await requireSession('/mon-compte/securite');
 
   if (session.authProvider === 'proconnect') {
     return (
@@ -25,14 +24,19 @@ export default async function Page() {
     );
   }
 
-  const { configured } = await createRnbApi({
-    token: session.accessToken,
-  }).get<{ configured: unknown }>('/auth/mfa/status/');
+  const rnbApi = await createSessionRnbApi('/mon-compte/securite');
+  const { configured } = await rnbApi.get<{ configured: unknown }>(
+    '/auth/mfa/status/',
+  );
   if (typeof configured !== 'boolean') {
     throw new Error('GET auth/mfa/status returned no configured flag');
   }
   if (!session.username) {
     throw new Error('Password session without a username');
+  }
+  const userId = await getSessionUserId();
+  if (!userId) {
+    throw new Error('Password session without a user id');
   }
 
   return (
@@ -41,6 +45,8 @@ export default async function Page() {
       <SecuritySettings
         username={session.username}
         mfaConfigured={configured}
+        // In base64 like the password reset link
+        keysReviewAccount={Buffer.from(userId).toString('base64url')}
       />
     </>
   );

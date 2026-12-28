@@ -40,9 +40,11 @@ const ACTION_TITLES: Record<SecurityAction, string> = {
 export default function SecuritySettings({
   username,
   mfaConfigured,
+  keysReviewAccount,
 }: {
   username: string;
   mfaConfigured: boolean;
+  keysReviewAccount: string;
 }) {
   const router = useRouter();
   const [action, setAction] = useState<SecurityAction | null>(null);
@@ -212,8 +214,11 @@ export default function SecuritySettings({
           onEnrolled={() => setPassword('')}
           initialSetup={setup}
           redirectUrl={PAGE_PATH}
-          onLogInAgain={() =>
-            signOut({ callbackUrl: `/connexion?redirect=${PAGE_PATH}` })
+          keysReviewAccount={keysReviewAccount}
+          onLogInAgain={(redirectAfterLogin = PAGE_PATH) =>
+            signOut({
+              callbackUrl: `/connexion?redirect=${encodeURIComponent(redirectAfterLogin)}`,
+            })
           }
         />
       </>

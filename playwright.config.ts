@@ -7,6 +7,7 @@ import {
   GHOST_BASE,
   MOCK_HOST,
   MOCK_PORT,
+  SITE_PROXY_SECRET,
 } from './tests/config';
 
 dotenv.config({ path: path.resolve(__dirname, '.env.test') });
@@ -74,6 +75,8 @@ export default defineConfig({
         // Deterministic secret so the JWT issued by next-auth is valid
         // across the test run. Not a real secret — only used in tests.
         NEXTAUTH_SECRET: 'test-secret-do-not-use-in-prod',
+        // Sent by the relay /api/rnb to the mock server (tests/api-relay.spec.ts)
+        SITE_PROXY_SECRET,
         NEXT_PUBLIC_ENABLE_EDITION_MODE: 'true',
         NEXT_PUBLIC_ENABLE_MAPGRAB: 'true',
         // Explicit, not left to fall through to a dev's own .env.local:

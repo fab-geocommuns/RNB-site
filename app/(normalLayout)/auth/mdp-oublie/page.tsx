@@ -1,5 +1,5 @@
 // Session
-import { getServerSession } from 'next-auth/next';
+import { auth } from '@/app/api/auth/[...nextauth]/auth';
 import { redirect } from 'next/navigation';
 
 // Components
@@ -35,7 +35,7 @@ export default async function ForgotPasswordPage({
   }
 
   // We don't want to allow users that are already logged in to access this page
-  const session = await getServerSession();
+  const session = await auth();
   if (session) {
     redirect('/');
   }
