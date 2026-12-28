@@ -476,7 +476,7 @@ test.describe('Sécurité dans Mon compte', () => {
     expect(await sessionIdOf(page)).toBe(USER_WITHOUT_APP.sessionId);
   });
 
-  test('ProConnect : lien masqué et message d’information', async ({
+  test('ProConnect : le lien Sécurité mène au message d’information', async ({
     page,
     auth,
   }) => {
@@ -484,17 +484,17 @@ test.describe('Sécurité dans Mon compte', () => {
     await auth.signIn({ authProvider: 'proconnect' });
 
     await page.goto('/mon-compte/notifications');
-    await expect(
-      page.getByRole('heading', { name: 'Notifications' }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: 'Sécurité', exact: true }),
-    ).toHaveCount(0);
+    await page.getByRole('link', { name: 'Sécurité', exact: true }).click();
 
-    await page.goto(PAGE_PATH);
+    await page.waitForURL((url) => url.pathname === PAGE_PATH);
     await expect(
       page.getByText(
-        'La double authentification de votre compte est gérée par ProConnect.',
+        'Vous êtes connecté avec ProConnect, qui gère sa propre double authentification.',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        'Pour gérer celle de la connexion par email et mot de passe, reconnectez-vous de cette façon.',
       ),
     ).toBeVisible();
     await expect(passwordField(page)).toHaveCount(0);

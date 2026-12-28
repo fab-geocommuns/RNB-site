@@ -17,7 +17,8 @@ export default async function Page() {
       <>
         <h1>Sécurité</h1>
         <Notice
-          title="La double authentification de votre compte est gérée par ProConnect."
+          title="Vous êtes connecté avec ProConnect, qui gère sa propre double authentification."
+          description="Pour gérer celle de la connexion par email et mot de passe, reconnectez-vous de cette façon."
           isClosable={false}
         />
       </>
