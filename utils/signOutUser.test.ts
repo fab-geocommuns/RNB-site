@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { signOut, captureException } = vi.hoisted(() => ({
+const { getSession, signOut, captureException } = vi.hoisted(() => ({
+  getSession: vi.fn(),
   signOut: vi.fn(),
   captureException: vi.fn(),
 }));
-vi.mock('next-auth/react', () => ({ signOut }));
+vi.mock('next-auth/react', () => ({ getSession, signOut }));
 vi.mock('@sentry/nextjs', () => ({ captureException }));
 
 import {
@@ -23,6 +24,8 @@ beforeEach(() => {
   location.href = INITIAL_URL;
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('window', { location });
+  // Unreadable: the provider shown by the page applies
+  getSession.mockResolvedValue(null);
   fetchMock.mockImplementation(async () =>
     Response.json({ logout_url: LOGOUT_URL }),
   );
@@ -46,6 +49,16 @@ describe('signOutUser', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(captureException).not.toHaveBeenCalled();
+    expectLocalSignOut();
+  });
+
+  it('signs out locally once another tab has opened a password session', async () => {
+    getSession.mockResolvedValue({ username: 'compte' });
+
+    await signOutUser('proconnect');
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(signOut).toHaveBeenCalledTimes(1);
     expectLocalSignOut();
   });
 
@@ -124,6 +137,15 @@ describe('signOutUser', () => {
     expect(signingOutDuringSignOut).toBe(true);
     expect(location.href).toBe(LOGOUT_URL);
     expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it('goes to ProConnect once another tab has signed in with it', async () => {
+    getSession.mockResolvedValue({ authProvider: 'proconnect' });
+
+    await signOutUser(undefined);
+
+    expect(signOut.mock.calls).toEqual([[{ redirect: false }]]);
+    expect(location.href).toBe(LOGOUT_URL);
   });
 
   it('runs a single sign-out for two simultaneous calls', async () => {

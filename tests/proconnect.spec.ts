@@ -362,6 +362,41 @@ test.describe('Déconnexion depuis le menu du compte', () => {
   }
 
   /**
+   * Input: a tab signed in with a password, a ProConnect login in a second tab,
+   * then a sign-out from the first one before it has read the new session.
+   * Expected: the browser goes to ProConnect. The menu still holds the password
+   * session: relying on it would leave the ProConnect session open.
+   */
+  test('passe par ProConnect quand un autre onglet vient de se connecter avec', async ({
+    page,
+    auth,
+    context,
+  }) => {
+    const sessionUrl = '**/api/auth/session';
+    await page.route('https://proconnect.example/**', (route) =>
+      route.fulfill({ status: 200, body: 'ProConnect' }),
+    );
+    await auth.signIn();
+    await page.goto('/mon-compte/notifications');
+    await page.waitForLoadState('networkidle');
+    // The read triggered by the login of the other tab, never answered
+    await page.route(sessionUrl, () => {}, { times: 1 });
+    const reread = page.waitForRequest(sessionUrl);
+
+    const otherTab = await context.newPage();
+    await gotoCallbackFromThisTab(
+      otherTab,
+      'code=code-valide&redirect=/a-propos',
+    );
+    await reread;
+    await openAccountMenu(page);
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+
+    await waitForProConnectLogout(page);
+    expect(await getSession(page)).toEqual({});
+  });
+
+  /**
    * Input: a ProConnect session whose sign-out address the API gives after 10 s
    * (mock server, `session_lente`).
    * Expected: the site stops waiting and signs out locally. Without a time
