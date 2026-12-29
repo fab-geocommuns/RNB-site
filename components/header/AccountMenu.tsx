@@ -3,32 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { ACCOUNT_PAGES } from '@/components/header/accountPages';
 import styles from '@/styles/accountMenu.module.scss';
 import { signOutUser } from '@/utils/signOutUser';
-
-// Icon names in full: `only-include-used-icons` looks for them in the source
-const ACCOUNT_PAGES = [
-  {
-    href: '/mon-compte/cles-api',
-    text: "Mes clés d'API",
-    iconId: 'ri-key-2-line',
-  },
-  {
-    href: '/mon-compte/mes-trophees',
-    text: 'Mes trophées',
-    iconId: 'fr-icon-trophy-line',
-  },
-  {
-    href: '/mon-compte/notifications',
-    text: 'Notifications',
-    iconId: 'fr-icon-notification-3-line',
-  },
-  {
-    href: '/mon-compte/securite',
-    text: 'Sécurité',
-    iconId: 'fr-icon-lock-line',
-  },
-];
 
 type Props = {
   // Set by the DSFR `Header`, different in the burger menu

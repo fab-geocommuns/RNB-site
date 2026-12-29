@@ -3,8 +3,6 @@
 // Comps
 import { Header, type HeaderProps } from '@codegouvfr/react-dsfr/Header';
 import { Badge } from '@codegouvfr/react-dsfr/Badge';
-import { createModal } from '@codegouvfr/react-dsfr/Modal';
-import Link from 'next/link';
 import newNav from '@/components/header/newNav';
 import AccountMenu from '@/components/header/AccountMenu';
 import styles from '@/styles/accountMenu.module.scss';
@@ -29,11 +27,6 @@ type Props = {
 // These pages carry their own announcement, `MfaAuthAnnouncement`
 const PAGES_WITHOUT_MFA_BANNER = ['/connexion', '/inscription'];
 
-const explainModal = createModal({
-  id: 'explain-edit-rnb',
-  isOpenedByDefault: false,
-});
-
 export default function RNBHeader({ withNavigation = true }: Props) {
   const { data: session } = useSession();
 
@@ -54,31 +47,34 @@ export default function RNBHeader({ withNavigation = true }: Props) {
 
   // Show some quick actions depending on the current page
   if (isEditionPage) {
-    // Back to site
-    const backToSiteUrl = `/carte?${cleanedSearchParams.toString()}`;
+    // Back to the map, at the same place
+    const mapUrl = `/carte?${cleanedSearchParams.toString()}`;
     quickActions.push({
       iconId: 'fr-icon-arrow-left-line',
       linkProps: {
-        href: backToSiteUrl,
+        href: mapUrl,
         onClick: (e: React.MouseEvent) => {
           e.preventDefault();
-          window.location.href = backToSiteUrl;
+          window.location.href = mapUrl;
         },
       },
-      text: 'Retour au site',
+      text: "Quitter l'édition",
     });
 
     // Edition guide
     quickActions.push({
-      iconId: 'fr-icon-community-line',
+      iconId: 'fr-icon-book-2-line',
       linkProps: {
         href: '/guide',
+        target: '_blank',
+        rel: 'noopener',
+        title: "Guide d'édition - nouvelle fenêtre",
       },
       text: "Guide d'édition",
     });
   } else if (enableEditionMode) {
     // Go to Edition
-    quickActions.push(<EditRNBButton modal={explainModal} />);
+    quickActions.push(<EditRNBButton />);
   }
 
   // Show some quick actions depending on the login status
@@ -125,32 +121,6 @@ export default function RNBHeader({ withNavigation = true }: Props) {
   return (
     <>
       <NewsletterModal />
-      <explainModal.Component title="Participer au Référentiel National des Bâtiments">
-        <p className="fr-mt-4w">
-          Pour être constamment tenu à jour, le RNB est alimenté par de grandes
-          bases de données nationales mais aussi par les contributions de ceux
-          ayant une connaissance fine de leur territoire. Tout le monde,
-          services de l&apos;État, collectivités, citoyens, entreprises ou
-          associations, est invité à apporter sa pierre au RNB.
-        </p>
-        <p>
-          Partager la connaissance de votre territoire, c&apos;est bénéficier en
-          retour des améliorations apportées par les autres pour une donnée
-          bâtimentaire la plus proche du terrain.
-        </p>
-        <p className="fr-mb-4w">
-          Le RNB est entièrement transparent. Chaque contribution est
-          historisée, tracée et mise à disposition de tous.
-        </p>
-        <div className="fr-btns-group fr-btns-group--inline-md">
-          <Link href="/inscription" className="fr-btn fr-btn--primary">
-            S&apos;inscrire
-          </Link>
-          <Link href="/guide" className="fr-btn fr-btn--tertiary">
-            Consulter le guide d&apos;édition
-          </Link>
-        </div>
-      </explainModal.Component>
       <SkipLinks withNavigation={withNavigation} />
       <Header
         id={headerId}

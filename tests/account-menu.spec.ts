@@ -1,23 +1,37 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
 import { emptyReportStats } from '@/tests/fixtures/data/reports';
-import { openAccountMenu } from '@/tests/fixtures/utils/account-menu';
+import {
+  accountMenu,
+  openAccountMenu,
+} from '@/tests/fixtures/utils/account-menu';
 import { DEFAULT_USERNAME } from '@/tests/fixtures/utils/auth-mock';
 
 const NOTIFICATIONS_PATH = '/mon-compte/notifications';
 
 const ACCOUNT_LINKS = [
   { name: "Mes clés d'API", href: '/mon-compte/cles-api' },
-  { name: 'Mes trophées', href: '/mon-compte/mes-trophees' },
-  { name: 'Notifications', href: NOTIFICATIONS_PATH },
   { name: 'Sécurité', href: '/mon-compte/securite' },
+  { name: 'Notifications', href: NOTIFICATIONS_PATH },
+  { name: 'Mes trophées', href: '/mon-compte/mes-trophees' },
 ];
 
-// The header holds two copies of the menu: a role matches the visible one only
-const accountMenu = (page: Page) =>
-  page.getByRole('navigation', { name: 'Mon compte' });
+const sideMenu = (page: Page) =>
+  page.getByRole('navigation', { name: 'Pages du compte' });
 const signOutButton = (page: Page) =>
   page.getByRole('button', { name: 'Se déconnecter' });
+
+const expectAccountLinks = async (menu: Locator) => {
+  await expect(menu.getByRole('link')).toHaveText(
+    ACCOUNT_LINKS.map(({ name }) => name),
+  );
+  for (const { name, href } of ACCOUNT_LINKS) {
+    await expect(menu.getByRole('link', { name, exact: true })).toHaveAttribute(
+      'href',
+      href,
+    );
+  }
+};
 
 const openNotifications = async (page: Page) => {
   await accountMenu(page).getByRole('link', { name: 'Notifications' }).click();
@@ -44,11 +58,7 @@ test.describe("Menu du compte dans l'en-tête", () => {
 
     await openAccountMenu(page);
     await expect(accountMenu(page).getByText(DEFAULT_USERNAME)).toBeVisible();
-    for (const { name, href } of ACCOUNT_LINKS) {
-      await expect(
-        accountMenu(page).getByRole('link', { name, exact: true }),
-      ).toHaveAttribute('href', href);
-    }
+    await expectAccountLinks(accountMenu(page));
 
     await page.keyboard.press('Escape');
     await expect(signOutButton(page)).toBeHidden();
@@ -63,9 +73,27 @@ test.describe("Menu du compte dans l'en-tête", () => {
     );
   });
 
+  test('laisse les pages du compte à un clic sur grand écran', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/cles-api');
+    await expectAccountLinks(sideMenu(page));
+    await expect(sideMenu(page).getByText('Se déconnecter')).toHaveCount(0);
+
+    await sideMenu(page).getByRole('link', { name: 'Notifications' }).click();
+    await page.waitForURL((url) => url.pathname === NOTIFICATIONS_PATH);
+    await expect(sideMenu(page).locator('[aria-current="page"]')).toHaveText([
+      'Notifications',
+    ]);
+  });
+
   test('se déplie dans le menu burger sur téléphone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/mon-compte/cles-api');
+    await expect(
+      page.getByRole('heading', { name: "Mes clés d'API" }),
+    ).toBeVisible();
+    await expect(sideMenu(page)).toBeHidden();
 
     const burgerMenu = page.locator('.fr-header__menu');
     // A click made before the DSFR script starts is lost
