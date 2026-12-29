@@ -361,6 +361,30 @@ test.describe('Déconnexion depuis le menu du compte', () => {
     });
   }
 
+  /**
+   * Input: a ProConnect session whose sign-out address the API gives after 10 s
+   * (mock server, `session_lente`).
+   * Expected: the site stops waiting and signs out locally. Without a time
+   * limit, the user stays signed in until the answer, then goes to ProConnect.
+   */
+  test("déconnecte localement quand l'API tarde à répondre", async ({
+    page,
+    auth,
+  }) => {
+    await auth.signIn({
+      authProvider: 'proconnect',
+      sessionId: 'session_lente',
+    });
+
+    await openAccountPage(page);
+    const logoutAnswer = page.waitForResponse('**/api/auth/proconnect-logout');
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+
+    expect((await logoutAnswer).status()).toBe(500);
+    await page.waitForURL((url) => url.pathname === '/connexion');
+    expect(await getSession(page)).toEqual({});
+  });
+
   test('déconnecte localement une session identifiant / mot de passe', async ({
     page,
     auth,

@@ -1,3 +1,4 @@
+import { SESSION_CHECK_TIMEOUT_MS } from '@/app/api/auth/[...nextauth]/auth';
 import { getSessionId } from '@/utils/serverSession';
 
 export async function GET() {
@@ -11,6 +12,7 @@ export async function GET() {
     {
       headers: { Authorization: `Token ${sessionId}` },
       redirect: 'manual',
+      signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS),
     },
   );
 

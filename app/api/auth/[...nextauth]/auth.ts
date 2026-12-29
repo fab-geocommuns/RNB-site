@@ -9,8 +9,8 @@ import { SECURE_COOKIES, SESSION_COOKIE_NAME } from '@/utils/sessionCookie';
 
 const SESSION_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // Every page render (root layout included) waits for the check, and the
-// sign-out for the closing call: a slow API must not hold them
-const SESSION_CHECK_TIMEOUT_MS = 3000;
+// sign-out for its calls: a slow API must not hold them
+export const SESSION_CHECK_TIMEOUT_MS = 3000;
 
 const isSessionCheckDue = (checkedAt: number | undefined) =>
   checkedAt === undefined || Date.now() - checkedAt > SESSION_CHECK_INTERVAL_MS;
