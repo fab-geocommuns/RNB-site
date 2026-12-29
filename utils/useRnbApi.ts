@@ -9,12 +9,14 @@ import {
   relayAccountHeaderValue,
 } from '@/utils/apiRelay';
 import { sessionExpiredUrl } from '@/utils/sessionExpired';
+import { isSigningOut } from '@/utils/signOutUser';
 
 // Several calls in flight may get the 401: a single redirection.
 let leavingExpiredSession = false;
 
 function leaveExpiredSession() {
-  if (leavingExpiredSession) return;
+  // The login redirect would replace the one to ProConnect during a sign-out
+  if (leavingExpiredSession || isSigningOut()) return;
   leavingExpiredSession = true;
   const { pathname, search, hash } = window.location;
   window.location.assign(sessionExpiredUrl(`${pathname}${search}${hash}`));
