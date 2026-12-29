@@ -97,6 +97,14 @@ export default function AddressesPane({
             <li key={a.id} className="fr-text--sm fr-mb-1v">
               {a.label}{' '}
               <span style={mention}>· à {Math.round(a.distance)} m</span>
+              {a.certified && (
+                <>
+                  {' '}
+                  <Badge small noIcon severity="success">
+                    Certifiée
+                  </Badge>
+                </>
+              )}
             </li>
           ))}
         </ul>

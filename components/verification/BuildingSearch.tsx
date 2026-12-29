@@ -10,6 +10,7 @@ import { queryIsRnbId } from '@/components/address/utils';
 import { rnbApi } from '@/utils/rnbApi';
 import { createLatest } from '@/utils/verification/latest';
 import { normalizeRnbId } from '@/utils/verification/session';
+import { BuildingStatusMap } from '@/stores/contribution/contribution-types';
 
 type FoundBuilding = {
   rnb_id: string;
@@ -143,7 +144,10 @@ export default function BuildingSearch({
                 priority="tertiary"
                 onClick={() => select(b.rnb_id)}
               >
-                {b.rnb_id} · {b.status}
+                {b.rnb_id} ·{' '}
+                {BuildingStatusMap[
+                  b.status as keyof typeof BuildingStatusMap
+                ] ?? b.status}
                 {b.distance ? ` · ${Math.round(b.distance)} m` : ''}
                 {b.addresses[0]
                   ? ` · ${[b.addresses[0].street_number, b.addresses[0].street]

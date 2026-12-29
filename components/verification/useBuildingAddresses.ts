@@ -30,6 +30,8 @@ export type NearbyAddress = {
   label: string;
   position: [number, number];
   distance: number;
+  // Certification BAN (null si la BAN n'a pas répondu ou ne la donne pas).
+  certified: boolean | null;
 };
 
 export type BuildingAddresses = {
@@ -162,14 +164,14 @@ export function useBuildingAddresses(
         }),
       ),
       reverse(center, controller.signal).catch(() => null),
-    ]).then(([linked, found]) => {
+    ]).then(async ([linked, found]) => {
       if (controller.signal.aborted) return;
       if (!found) {
         setState({ loading: false, linked, nearby: [], nearbyError: true });
         return;
       }
       const linkedIds = new Set(linked.map((a) => a.id));
-      const nearby = found
+      const candidates = found
         .filter((f) => !linkedIds.has(f.properties.id))
         .map((f) => {
           const position = f.geometry.coordinates as [number, number];
@@ -182,6 +184,17 @@ export function useBuildingAddresses(
         })
         .filter((a) => a.distance <= NEARBY_ADDRESSES_RADIUS_M)
         .sort((a, b) => a.distance - b.distance);
+      // Le géocodage inverse ne donne pas la certification : on la demande
+      // à la BAN pour chaque adresse proche.
+      const nearby = await Promise.all(
+        candidates.map(async (a) => {
+          const result = await lookup(a.id, controller.signal);
+          const certified =
+            result.status === 'found' ? (result.detail.certifie ?? null) : null;
+          return { ...a, certified };
+        }),
+      );
+      if (controller.signal.aborted) return;
       setState({ loading: false, linked, nearby, nearbyError: false });
     });
 
@@ -219,7 +232,10 @@ export function addressesOverlay(
   for (const a of addresses.nearby) {
     features.push({
       type: 'Feature',
-      properties: { kind: 'nearby', label: a.label.split(' ')[0] },
+      properties: {
+        kind: a.certified ? 'nearby-certified' : 'nearby',
+        label: a.label.split(' ')[0],
+      },
       geometry: { type: 'Point', coordinates: a.position },
     });
   }
