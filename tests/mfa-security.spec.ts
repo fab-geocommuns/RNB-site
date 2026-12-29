@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
 import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
-import { openAccountMenu } from '@/tests/fixtures/utils/account-menu';
+import {
+  accountMenu,
+  openAccountMenu,
+} from '@/tests/fixtures/utils/account-menu';
 import { readSessionJwt } from '@/tests/fixtures/utils/auth-mock';
 import { HttpMocker } from '@/tests/fixtures/utils/http-mock';
 
@@ -106,7 +109,9 @@ test.describe('Sécurité dans Mon compte', () => {
     await page.goto('/mon-compte/notifications');
 
     await openAccountMenu(page);
-    await page.getByRole('link', { name: 'Sécurité', exact: true }).click();
+    await accountMenu(page)
+      .getByRole('link', { name: 'Sécurité', exact: true })
+      .click();
 
     await page.waitForURL((url) => url.pathname === PAGE_PATH);
     await expect(
@@ -490,7 +495,9 @@ test.describe('Sécurité dans Mon compte', () => {
 
     await page.goto('/mon-compte/notifications');
     await openAccountMenu(page);
-    await page.getByRole('link', { name: 'Sécurité', exact: true }).click();
+    await accountMenu(page)
+      .getByRole('link', { name: 'Sécurité', exact: true })
+      .click();
 
     await page.waitForURL((url) => url.pathname === PAGE_PATH);
     await expect(
