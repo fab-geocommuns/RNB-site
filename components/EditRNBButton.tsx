@@ -1,12 +1,14 @@
 'use client';
 
-// Styles
-import styles from '@/styles/editRNBButton.module.scss';
-
 // Routes
 import { usePathname, useSearchParams } from 'next/navigation';
 
-export default function EditRNBButton({ modal }: any) {
+type Props = {
+  // Set by the DSFR `Header`, different in the burger menu
+  id?: string;
+};
+
+export default function EditRNBButton({ id }: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const cleanedSearchParams = new URLSearchParams(searchParams.toString());
@@ -16,26 +18,9 @@ export default function EditRNBButton({ modal }: any) {
     editUrl = `/edition?${cleanedSearchParams.toString()}`;
   }
 
-  const explainBtnClickHandler = (e: React.MouseEvent) => {
-    e.preventDefault();
-    modal.open();
-  };
-
   return (
-    <>
-      <span className={styles.group}>
-        <a
-          href="#"
-          className={styles.infoBtn}
-          onClick={(e) => explainBtnClickHandler(e)}
-          aria-label="Aide à l'édition du RNB"
-        >
-          <i className="fr-icon fr-icon-question-line"></i>
-        </a>
-        <a href={editUrl} className={styles.editBtn}>
-          Éditer le RNB
-        </a>
-      </span>
-    </>
+    <a id={id} href={editUrl} className="fr-btn fr-icon-edit-line">
+      Éditer le RNB
+    </a>
   );
 }
