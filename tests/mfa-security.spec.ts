@@ -476,12 +476,14 @@ test.describe('Sécurité dans Mon compte', () => {
     expect(await sessionIdOf(page)).toBe(USER_WITHOUT_APP.sessionId);
   });
 
-  test('ProConnect : le lien Sécurité mène au message d’information', async ({
+  test('ProConnect sans mot de passe : le lien Sécurité mène au message d’information', async ({
     page,
     auth,
   }) => {
-    // The default token is unknown to the mock: an API call would crash the page
-    await auth.signIn({ authProvider: 'proconnect' });
+    await auth.signIn({
+      authProvider: 'proconnect',
+      sessionId: 'jeton-proconnect',
+    });
 
     await page.goto('/mon-compte/notifications');
     await page.getByRole('link', { name: 'Sécurité', exact: true }).click();
@@ -489,15 +491,12 @@ test.describe('Sécurité dans Mon compte', () => {
     await page.waitForURL((url) => url.pathname === PAGE_PATH);
     await expect(
       page.getByText(
-        'Vous êtes connecté avec ProConnect, qui gère sa propre double authentification.',
+        'La double authentification de votre compte est gérée par ProConnect.',
       ),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        'Pour gérer celle de la connexion par email et mot de passe, reconnectez-vous de cette façon.',
-      ),
-    ).toBeVisible();
-    await expect(passwordField(page)).toHaveCount(0);
+      page.getByRole('button', { name: 'Activer la double authentification' }),
+    ).toHaveCount(0);
   });
 
   test('visiteur anonyme redirigé vers la connexion', async ({ page }) => {
@@ -652,19 +651,19 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(passwordField(page)).toHaveValue('');
   });
 
-  // Activation whose session does not open again (`code-inconnu`), up to the
-  // "Se reconnecter" button
-  const activateWithoutSession = async ({
+  // Activation up to "Continuer", which opens the session again with `loginCode`
+  const activate = async ({
     page,
     httpMocker,
+    loginCode,
   }: {
     page: Page;
     httpMocker: HttpMocker;
+    loginCode: string;
   }) => {
     httpMocker.post('/auth/mfa/setup/?from=site', { body: MFA_SETUP });
-    // Refused by the exchange stub: the `mfa-enrollment` sign-in fails
     httpMocker.post('/auth/mfa/confirm/?from=site', {
-      body: { login_code: 'code-inconnu', backup_codes: BACKUP_CODES },
+      body: { login_code: loginCode, backup_codes: BACKUP_CODES },
     });
 
     await openSecurityPage(page);
@@ -677,6 +676,47 @@ test.describe('Sécurité dans Mon compte', () => {
     await page.getByRole('button', { name: 'Activer', exact: true }).click();
     await page.getByRole('button', { name: 'Continuer' }).click();
   };
+
+  // Refused by the exchange stub: the sign-in fails
+  const activateWithoutSession = (params: {
+    page: Page;
+    httpMocker: HttpMocker;
+  }) => activate({ ...params, loginCode: 'code-inconnu' });
+
+  /**
+   * Input: a ProConnect session of an account that also has a password, the
+   * activation from Sécurité, then "Continuer".
+   * Expected: the same buttons as a password session, and a new session that is
+   * still a ProConnect one, so that the sign-out goes through ProConnect.
+   */
+  test('ProConnect avec mot de passe : activation sans se reconnecter, la session reste ProConnect', async ({
+    page,
+    auth,
+    httpMocker,
+  }) => {
+    const notice = page.getByText(
+      'Ces réglages concernent la connexion avec votre email et votre mot de passe.',
+    );
+    await auth.signIn({ ...USER_WITHOUT_APP, authProvider: 'proconnect' });
+    await openSecurityPage(page);
+    await expect(notice).toBeVisible();
+
+    await activate({ page, httpMocker, loginCode: 'code-enrolement' });
+
+    await page.waitForURL((url) => url.pathname === '/mon-compte/cles-api');
+    expect(await sessionIdOf(page)).toBe('jeton-enrole');
+    expect((await getSession(page)).authProvider).toBe('proconnect');
+
+    await page.getByRole('link', { name: 'Continuer' }).click();
+    await page.waitForURL((url) => url.pathname === PAGE_PATH);
+    await expect(notice).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: "Changer d'application" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Régénérer les codes' }),
+    ).toBeVisible();
+  });
 
   // The account 7 (`Nw` in base64) of USER_WITHOUT_APP
   const KEYS_REVIEW_AFTER_ACTIVATION = `/mon-compte/cles-api?verification=double-authentification&redirect=${encodeURIComponent(PAGE_PATH)}&compte=Nw`;
@@ -758,6 +798,13 @@ test.describe('Sécurité dans Mon compte', () => {
     {
       failure: 'réponse sans état',
       user: { username: 'mfa', sessionId: 'jeton-etat-illisible' },
+    },
+    {
+      failure: 'session ProConnect, réponse sans has_password',
+      user: {
+        authProvider: 'proconnect',
+        sessionId: 'jeton-mot-de-passe-inconnu',
+      },
     },
     {
       failure: 'session sans nom d’utilisateur',

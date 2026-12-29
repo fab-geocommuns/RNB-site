@@ -51,6 +51,7 @@ type MfaEnrollmentProps = {
       onPostpone?: never;
       redirectUrl?: never;
       onLogInAgain?: never;
+      isProConnectSession?: never;
       keysReviewAccount?: never;
     }
   | {
@@ -63,6 +64,8 @@ type MfaEnrollmentProps = {
       redirectUrl: string;
       // Where the new login leads: `redirectUrl` when not given
       onLogInAgain: (redirectAfterLogin?: string) => void;
+      // The session closed by the confirmation was opened with ProConnect
+      isProConnectSession?: boolean;
       // Signed-in account, as `keysReviewUrl` takes it: the key review shows to
       // this account only, whoever logs in after a failed sign-in
       keysReviewAccount?: string;
@@ -104,6 +107,7 @@ export default function MfaEnrollment({
   onPostpone,
   redirectUrl,
   onLogInAgain,
+  isProConnectSession = false,
   keysReviewAccount,
 }: MfaEnrollmentProps) {
   const canPostpone = onPostpone !== undefined;
@@ -207,11 +211,12 @@ export default function MfaEnrollment({
     setIsSubmitting(true);
     try {
       // The confirmation closes every session, even one opened at login: a new
-      // one is opened with the returned one-time code
-      const signInResult = await signIn('mfa-enrollment', {
-        code: loginCode,
-        redirect: false,
-      });
+      // one is opened with the returned one-time code. The ProConnect provider
+      // keeps the sign-out going through ProConnect, whose session is still open
+      const signInResult = await signIn(
+        isProConnectSession ? 'proconnect' : 'mfa-enrollment',
+        { code: loginCode, redirect: false },
+      );
       if (signInResult?.ok) {
         // Like the login form: the other tabs read their session again
         await getSession();
