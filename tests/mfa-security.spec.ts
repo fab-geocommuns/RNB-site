@@ -718,6 +718,65 @@ test.describe('Sécurité dans Mon compte', () => {
     ).toBeVisible();
   });
 
+  /**
+   * Input: the activation from a ProConnect session that does not open again
+   * after "Continuer".
+   * Expected: the message asks to log in again, without the code that ProConnect
+   * does not ask for.
+   */
+  test('ProConnect : si la session ne se rouvre pas, le message ne demande pas de code', async ({
+    page,
+    auth,
+    httpMocker,
+  }) => {
+    await auth.signIn({ ...USER_WITHOUT_APP, authProvider: 'proconnect' });
+    await activateWithoutSession({ page, httpMocker });
+
+    await expect(
+      page.getByText(
+        'Votre application est configurée, mais la connexion a échoué. Reconnectez-vous.',
+        { exact: true },
+      ),
+    ).toBeVisible();
+  });
+
+  /**
+   * Input: the activation from a ProConnect session, confirmed meanwhile in
+   * another tab (409 on the confirmation).
+   * Expected: same as above, the message does not mention the code.
+   */
+  test('ProConnect : application confirmée dans un autre onglet, le message ne demande pas de code', async ({
+    page,
+    auth,
+    httpMocker,
+  }) => {
+    await auth.signIn({ ...USER_WITHOUT_APP, authProvider: 'proconnect' });
+    httpMocker.post('/auth/mfa/setup/?from=site', { body: MFA_SETUP });
+    httpMocker.post('/auth/mfa/confirm/?from=site', {
+      status: 409,
+      body: {
+        error: 'mfa_already_configured',
+        detail: ALREADY_CONFIGURED_DETAIL,
+      },
+    });
+
+    await openSecurityPage(page);
+    await page
+      .getByRole('button', { name: 'Activer la double authentification' })
+      .click();
+    await fillProof({ page });
+    await page.getByRole('button', { name: 'Vérifier' }).click();
+    await codeField(page).fill('654321');
+    await page.getByRole('button', { name: 'Activer', exact: true }).click();
+
+    await expect(
+      page.getByText(
+        "Une application d'authentification est déjà configurée. Reconnectez-vous.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+  });
+
   // The account 7 (`Nw` in base64) of USER_WITHOUT_APP
   const KEYS_REVIEW_AFTER_ACTIVATION = `/mon-compte/cles-api?verification=double-authentification&redirect=${encodeURIComponent(PAGE_PATH)}&compte=Nw`;
 

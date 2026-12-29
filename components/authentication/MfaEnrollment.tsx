@@ -84,11 +84,20 @@ const mustRestartReplacementAfter = (error: unknown) =>
 const RESTART_REPLACEMENT_MESSAGE =
   'Cette opération ne peut plus aboutir. Recommencez.';
 
-const errorMessage = (error: unknown) => {
+const errorMessage = ({
+  error,
+  isProConnectSession,
+}: {
+  error: unknown;
+  isProConnectSession: boolean;
+}) => {
   const mfaError = mfaErrorOf(error);
   if (mfaError === MfaError.Throttled) return THROTTLED_MESSAGE;
   if (mfaError === MfaError.AlreadyConfigured) {
-    return "Une application d'authentification est déjà configurée. Connectez-vous avec votre code.";
+    // ProConnect does not ask for the code of the app
+    return isProConnectSession
+      ? "Une application d'authentification est déjà configurée. Reconnectez-vous."
+      : "Une application d'authentification est déjà configurée. Connectez-vous avec votre code.";
   }
   if (isCredentialsError(error)) {
     return 'Email ou mot de passe incorrect. Reconnectez-vous.';
@@ -134,10 +143,10 @@ export default function MfaEnrollment({
       );
     } catch (error) {
       setSetupFailed(true);
-      setApiError(errorMessage(error));
+      setApiError(errorMessage({ error, isProConnectSession }));
       setMustLogInAgain(mustLogInAgainAfter(error));
     }
-  }, [username, password]);
+  }, [username, password, isProConnectSession]);
 
   // Each setup call replaces the pending key, and strict mode runs effects twice.
   // A given setup is already pending: during a replacement /auth/mfa/setup/ answers 409.
@@ -191,7 +200,7 @@ export default function MfaEnrollment({
         setMustRestart(true);
         return;
       }
-      setApiError(errorMessage(error));
+      setApiError(errorMessage({ error, isProConnectSession }));
       if (mustLogInAgainAfter(error)) {
         setSetup(null);
         setMustLogInAgain(true);
@@ -251,17 +260,18 @@ export default function MfaEnrollment({
       </div>
     );
 
+  // ProConnect does not ask for the code of the app
+  const signInFailedMessage = isProConnectSession
+    ? 'Votre application est configurée, mais la connexion a échoué. Reconnectez-vous.'
+    : 'Votre application est configurée, mais la connexion a échoué. Reconnectez-vous avec un code.';
+
   if (enrollment) {
     return (
       <>
         <h3 key="backup-codes-heading" ref={focusOnMount} tabIndex={-1}>
           Codes de secours
         </h3>
-        {errorAlert(
-          signInFailed
-            ? 'Votre application est configurée, mais la connexion a échoué. Reconnectez-vous avec un code.'
-            : null,
-        )}
+        {errorAlert(signInFailed ? signInFailedMessage : null)}
         <BackupCodes codes={enrollment.backup_codes} />
         {replacement ? (
           <Button onClick={replacement.onClose}>Terminer</Button>
