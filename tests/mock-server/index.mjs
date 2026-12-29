@@ -485,7 +485,9 @@ const server = createServer((req, res) => {
   }
   // Server-side read of /mon-compte/securite (cf. tests/mfa-security.spec.ts):
   // `jeton-enrole` is the token of an account that has just activated it,
-  // `jeton-etat-illisible` gets a body without the flag
+  // `jeton-etat-illisible` gets a body without the flags,
+  // `jeton-mot-de-passe-inconnu` one without `has_password`,
+  // `jeton-proconnect` is the token of an account without a password
   if (method === 'GET' && path === '/api/alpha/auth/mfa/status/') {
     if (req.headers.authorization === 'Token jeton-etat-illisible') {
       return json(res, 200, {});
@@ -496,11 +498,19 @@ const server = createServer((req, res) => {
         'Token jeton-mfa': true,
         'Token jeton-enrole': true,
         'Token jeton-sans-application': false,
+        'Token jeton-mot-de-passe-inconnu': false,
+        'Token jeton-proconnect': false,
       }[req.headers.authorization];
     if (configured === undefined) {
       return json(res, 401, { detail: 'Token invalide.' });
     }
-    return json(res, 200, { configured });
+    if (req.headers.authorization === 'Token jeton-mot-de-passe-inconnu') {
+      return json(res, 200, { configured });
+    }
+    return json(res, 200, {
+      configured,
+      has_password: req.headers.authorization !== 'Token jeton-proconnect',
+    });
   }
 
   // Ghost CMS — only used at SSR for the home page. The Ghost client hits

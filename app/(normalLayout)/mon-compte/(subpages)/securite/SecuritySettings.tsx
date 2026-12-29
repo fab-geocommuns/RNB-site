@@ -40,10 +40,12 @@ const ACTION_TITLES: Record<SecurityAction, string> = {
 export default function SecuritySettings({
   username,
   mfaConfigured,
+  isProConnectSession,
   keysReviewAccount,
 }: {
   username: string;
   mfaConfigured: boolean;
+  isProConnectSession: boolean;
   keysReviewAccount: string;
 }) {
   const router = useRouter();
@@ -214,6 +216,7 @@ export default function SecuritySettings({
           onEnrolled={() => setPassword('')}
           initialSetup={setup}
           redirectUrl={PAGE_PATH}
+          isProConnectSession={isProConnectSession}
           keysReviewAccount={keysReviewAccount}
           onLogInAgain={(redirectAfterLogin = PAGE_PATH) =>
             signOut({
