@@ -18,6 +18,8 @@ export default function EditRNBButton({ id }: Props) {
     editUrl = `/edition?${cleanedSearchParams.toString()}`;
   }
 
+  // Not the DSFR `Button`: it renders a Next link, which would drop the full
+  // page load between the two maps, kept by "Quitter l'édition" too
   return (
     <a id={id} href={editUrl} className="fr-btn fr-icon-edit-line">
       Éditer le RNB
