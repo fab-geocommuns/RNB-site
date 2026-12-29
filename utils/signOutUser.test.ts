@@ -7,7 +7,11 @@ const { signOut, captureException } = vi.hoisted(() => ({
 vi.mock('next-auth/react', () => ({ signOut }));
 vi.mock('@sentry/nextjs', () => ({ captureException }));
 
-import { isSigningOut, signOutUser } from './signOutUser';
+import {
+  isSigningOut,
+  keepProConnectLogoutUrl,
+  signOutUser,
+} from './signOutUser';
 
 const LOGOUT_URL = 'https://proconnect.example/logout';
 const INITIAL_URL = 'http://localhost:3000/edition';
@@ -70,7 +74,44 @@ describe('signOutUser', () => {
     expectLocalSignOut();
   });
 
+  const refuseSession = () =>
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: 'Session refused' }, { status: 401 }),
+    );
+
+  it('reports a session refused by the API, then signs out locally', async () => {
+    refuseSession();
+
+    await signOutUser('proconnect');
+
+    expect(captureException).toHaveBeenCalledWith(
+      new Error('proconnect-logout failed: 401'),
+    );
+    expectLocalSignOut();
+  });
+
+  it('reports a logout address it could not keep, without throwing', async () => {
+    const error = new Error('Failed to fetch');
+    fetchMock.mockRejectedValueOnce(error);
+
+    await keepProConnectLogoutUrl();
+
+    expect(captureException).toHaveBeenCalledWith(error);
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
   // `isSigningOut()` stays true from here on: keep the tests above first
+  it('goes to the kept address once the API refuses the session', async () => {
+    await keepProConnectLogoutUrl();
+    refuseSession();
+
+    await signOutUser('proconnect');
+
+    expect(signOut.mock.calls).toEqual([[{ redirect: false }]]);
+    expect(location.href).toBe(LOGOUT_URL);
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
   it('closes a ProConnect session, then goes to ProConnect', async () => {
     let signingOutDuringSignOut = false;
     signOut.mockImplementation(async () => {

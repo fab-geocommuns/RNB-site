@@ -15,6 +15,9 @@ export async function GET() {
       signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS),
     },
   );
+  if (res.status === 401) {
+    return Response.json({ error: 'Session refused' }, { status: 401 });
+  }
 
   const logoutUrl = res.headers.get('Location');
   if (!logoutUrl) {

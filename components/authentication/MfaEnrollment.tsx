@@ -22,6 +22,7 @@ import {
 } from '@/utils/mfa';
 import { rnbApi, RnbApiError } from '@/utils/rnbApi';
 import { keysReviewUrl, KeysVerification } from '@/utils/apiKeys';
+import { keepProConnectLogoutUrl } from '@/utils/signOutUser';
 
 type MfaConfirmation = {
   // Absent from a replacement, which keeps the session
@@ -180,6 +181,10 @@ export default function MfaEnrollment({
   };
 
   const confirmEnrollment = async () => {
+    // The confirmation closes the API session, and the user may sign out from
+    // the backup codes, before "Continuer" opens a new one
+    if (isProConnectSession) await keepProConnectLogoutUrl();
+
     let confirmation: MfaConfirmation;
     try {
       confirmation = await rnbApi.post<MfaConfirmation>(

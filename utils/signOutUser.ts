@@ -5,16 +5,41 @@ let signingOut = false;
 // Two sign-outs at once would undo each other
 let pendingSignOut: Promise<void> | null = null;
 
+let keptLogoutUrl: string | null = null;
+
 /** ProConnect sign-outs only: a local one never sets it. */
 export const isSigningOut = () => signingOut;
+
+const readLogoutUrl = () => fetch('/api/auth/proconnect-logout');
+
+async function logoutUrlOf(res: Response): Promise<string> {
+  if (!res.ok) throw new Error(`proconnect-logout failed: ${res.status}`);
+  return (await res.json()).logout_url;
+}
+
+/**
+ * To call before closing the API session of a signed-in ProConnect user: the
+ * API then refuses to give the address that also closes the ProConnect session.
+ */
+export async function keepProConnectLogoutUrl() {
+  try {
+    keptLogoutUrl = await logoutUrlOf(await readLogoutUrl());
+  } catch (error) {
+    // The action of the user goes on
+    Sentry.captureException(error);
+  }
+}
+
+async function proConnectLogoutUrl() {
+  const res = await readLogoutUrl();
+  return res.status === 401 && keptLogoutUrl ? keptLogoutUrl : logoutUrlOf(res);
+}
 
 async function runSignOut(authProvider: string | undefined) {
   if (authProvider === 'proconnect') {
     signingOut = true;
     try {
-      const res = await fetch('/api/auth/proconnect-logout');
-      if (!res.ok) throw new Error(`proconnect-logout failed: ${res.status}`);
-      const { logout_url: logoutUrl } = await res.json();
+      const logoutUrl = await proConnectLogoutUrl();
       await signOut({ redirect: false });
       window.location.href = logoutUrl;
       return;

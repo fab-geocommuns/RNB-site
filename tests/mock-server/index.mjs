@@ -38,6 +38,9 @@ const sandboxKeysFailingSessions = new Set();
 
 // Session id the API refuses: expired or closed elsewhere (401)
 const CLOSED_SESSION = 'Token session_fermee';
+// Session ids closed by a test through POST /__close-session, as the
+// confirmation of an enrollment does: it is stubbed in the browser
+const sessionsClosedByTests = new Set();
 // Session id whose check, sign-out and ProConnect sign-out address the API
 // answers late: the site must not wait for them
 const SLOW_SESSION = 'Token session_lente';
@@ -138,6 +141,16 @@ const server = createServer((req, res) => {
     req.on('end', () => {
       const { sessionId, configured } = JSON.parse(raw || '{}');
       mfaStatusSetByTests.set(`Token ${sessionId}`, configured);
+      json(res, 200, {});
+    });
+    return;
+  }
+
+  if (method === 'POST' && path === '/__close-session') {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      sessionsClosedByTests.add(`Token ${JSON.parse(raw).sessionId}`);
       json(res, 200, {});
     });
     return;
@@ -312,6 +325,9 @@ const server = createServer((req, res) => {
     // Like the backend: an address outside the allowlist is refused
     if (u.searchParams.has('post_logout_redirect_uri')) {
       return json(res, 400, { error: 'invalid_redirect_uri' });
+    }
+    if (sessionsClosedByTests.has(req.headers.authorization)) {
+      return json(res, 401, { detail: 'Token non valide.' });
     }
     const redirectToProConnect = () => {
       res.writeHead(302, {
