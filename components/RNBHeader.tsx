@@ -6,6 +6,8 @@ import { Badge } from '@codegouvfr/react-dsfr/Badge';
 import { createModal } from '@codegouvfr/react-dsfr/Modal';
 import Link from 'next/link';
 import newNav from '@/components/header/newNav';
+import AccountMenu from '@/components/header/AccountMenu';
+import styles from '@/styles/accountMenu.module.scss';
 
 // Auth
 import { useSession } from 'next-auth/react';
@@ -81,15 +83,12 @@ export default function RNBHeader({ withNavigation = true }: Props) {
 
   // Show some quick actions depending on the login status
   if (session) {
-    quickActions.push({
-      iconId: 'ri-arrow-down-circle-line',
-      // @ts-ignore data-testid is not part of the DSFR link props
-      linkProps: {
-        href: '/mon-compte',
-        'data-testid': 'my-account-button',
-      },
-      text: 'Mon compte',
-    });
+    quickActions.push(
+      <AccountMenu
+        username={session.username}
+        authProvider={session.authProvider}
+      />,
+    );
   } else {
     const search = searchParams.toString();
     const currentUrl = search ? `${pathname}?${search}` : pathname;
@@ -174,6 +173,7 @@ export default function RNBHeader({ withNavigation = true }: Props) {
           orientation: 'vertical',
         }}
         quickAccessItems={quickActions}
+        classes={{ brandTop: styles.brandTop }}
       />
       {!PAGES_WITHOUT_MFA_BANNER.includes(pathname) && (
         <MfaAnnouncement

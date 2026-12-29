@@ -12,6 +12,7 @@ import { RootState } from '@/stores/store';
 import { useEffect, useMemo } from 'react';
 import { useSession } from 'next-auth/react';
 import { loginUrl } from '@/utils/useRNBAuthentication';
+import { isSigningOut } from '@/utils/signOutUser';
 import {
   getDefaultMapLayers,
   MAP_LAYERS_EDITION_KEY,
@@ -23,7 +24,8 @@ export default function EditionClient() {
   // tab, expired cookie noticed on refetch): send the user back to the login
   const { status } = useSession();
   useEffect(() => {
-    if (status === 'unauthenticated') {
+    // The login redirect would replace the one to ProConnect during a sign-out
+    if (status === 'unauthenticated' && !isSigningOut()) {
       window.location.href = loginUrl();
     }
   }, [status]);

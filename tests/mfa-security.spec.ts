@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
 import { MOCK_HOST, MOCK_PORT } from '@/tests/config';
+import { openAccountMenu } from '@/tests/fixtures/utils/account-menu';
 import { readSessionJwt } from '@/tests/fixtures/utils/auth-mock';
 import { HttpMocker } from '@/tests/fixtures/utils/http-mock';
 
@@ -103,6 +105,7 @@ test.describe('Sécurité dans Mon compte', () => {
     await auth.signIn(MFA_USER);
     await page.goto('/mon-compte/notifications');
 
+    await openAccountMenu(page);
     await page.getByRole('link', { name: 'Sécurité', exact: true }).click();
 
     await page.waitForURL((url) => url.pathname === PAGE_PATH);
@@ -486,6 +489,7 @@ test.describe('Sécurité dans Mon compte', () => {
     });
 
     await page.goto('/mon-compte/notifications');
+    await openAccountMenu(page);
     await page.getByRole('link', { name: 'Sécurité', exact: true }).click();
 
     await page.waitForURL((url) => url.pathname === PAGE_PATH);
@@ -651,8 +655,8 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(passwordField(page)).toHaveValue('');
   });
 
-  // Activation up to "Continuer", which opens the session again with `loginCode`
-  const activate = async ({
+  // Activation up to the backup codes
+  const activateApp = async ({
     page,
     httpMocker,
     loginCode,
@@ -674,7 +678,13 @@ test.describe('Sécurité dans Mon compte', () => {
     await page.getByRole('button', { name: 'Vérifier' }).click();
     await codeField(page).fill('654321');
     await page.getByRole('button', { name: 'Activer', exact: true }).click();
-    await page.getByRole('button', { name: 'Continuer' }).click();
+    await expect(page.getByRole('button', { name: 'Continuer' })).toBeVisible();
+  };
+
+  // "Continuer" opens the session again with `loginCode`
+  const activate = async (params: Parameters<typeof activateApp>[0]) => {
+    await activateApp(params);
+    await params.page.getByRole('button', { name: 'Continuer' }).click();
   };
 
   // Refused by the exchange stub: the sign-in fails
@@ -716,6 +726,46 @@ test.describe('Sécurité dans Mon compte', () => {
     await expect(
       page.getByRole('button', { name: 'Régénérer les codes' }),
     ).toBeVisible();
+  });
+
+  /**
+   * Input: the activation from a ProConnect session, then a sign-out from the
+   * backup codes, before "Continuer". The API has closed the session at the
+   * confirmation.
+   * Expected: the browser still goes to ProConnect. A local sign-out would
+   * leave the ProConnect session open for the next person on the computer.
+   */
+  test('ProConnect : la déconnexion depuis les codes de secours passe par ProConnect', async ({
+    page,
+    auth,
+    httpMocker,
+  }) => {
+    const sessionId = `session_${randomUUID()}`;
+    await setMfaStatus({ page, sessionId, configured: false });
+    await page.route('https://proconnect.example/**', (route) =>
+      route.fulfill({ status: 200, body: 'ProConnect' }),
+    );
+    await auth.signIn({
+      ...USER_WITHOUT_APP,
+      sessionId,
+      authProvider: 'proconnect',
+    });
+    await activateApp({ page, httpMocker, loginCode: 'code-enrolement' });
+    const closing = await page.request.post(
+      `http://${MOCK_HOST}:${MOCK_PORT}/__close-session`,
+      { data: { sessionId } },
+    );
+    expect(closing.ok()).toBe(true);
+
+    await openAccountMenu(page);
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+
+    await page.waitForURL(
+      (url) =>
+        url.host === 'proconnect.example' &&
+        url.searchParams.get('id_token_hint') === 'jeton-id',
+    );
+    expect(await getSession(page)).toEqual({});
   });
 
   /**
