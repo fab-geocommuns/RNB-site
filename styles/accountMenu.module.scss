@@ -1,0 +1,93 @@
+@import 'vars.scss';
+
+// `body` makes these rules win over the DSFR whatever the stylesheet order
+
+// Otherwise the operator logo is clipped on narrow desktop windows
+body .brandTop {
+  flex-shrink: 0;
+}
+
+body .accountMenu {
+  position: relative;
+
+  .toggle {
+    font-weight: 500;
+  }
+  .toggle::after {
+    margin-left: auto;
+  }
+  .toggle[aria-expanded='true'] {
+    --hover: var(--background-open-blue-france-hover);
+    background-color: var(--background-open-blue-france);
+  }
+
+  .list {
+    text-align: left;
+  }
+
+  .user {
+    padding: 0.75rem 1rem;
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    color: var(--text-mention-grey);
+  }
+  .user strong {
+    display: block;
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    color: var(--text-title-grey);
+    overflow-wrap: anywhere;
+  }
+
+  .link {
+    justify-content: flex-start;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-action-high-blue-france);
+  }
+
+  // The DSFR script closes the menu only if the click target is the link itself
+  .icon {
+    pointer-events: none;
+  }
+
+  @media (max-width: #{$bp-lg - 0.02px}) {
+    // The DSFR removes this padding with a longer selector
+    .toggle[aria-expanded='true'] {
+      padding-left: 1rem !important;
+      padding-right: 1rem !important;
+    }
+    .menu {
+      margin-left: 0;
+      margin-right: 0;
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+    .list {
+      padding: 0;
+    }
+    .link {
+      box-shadow: 0 -1px 0 0 var(--border-default-grey);
+    }
+  }
+
+  @media (min-width: $bp-lg) {
+    .toggle::after {
+      margin-left: 0.25rem;
+      margin-right: -0.25rem;
+    }
+    .menu {
+      margin-top: calc(-1rem - 4px);
+      margin-right: -0.75rem;
+    }
+    .list {
+      width: 17rem;
+    }
+    // The other separators, inset, come from the DSFR
+    .user + li .link,
+    .signOut .link {
+      box-shadow: 0 -1px 0 0 var(--border-default-grey);
+    }
+  }
+}

@@ -1,5 +1,7 @@
 import { Page } from '@playwright/test';
 import { test, expect } from '@/tests/fixtures';
+import { emptyReportStats } from '@/tests/fixtures/data/reports';
+import { openAccountMenu } from '@/tests/fixtures/utils/account-menu';
 import { SESSION_COOKIE_NAME } from '@/tests/fixtures/utils/auth-mock';
 
 const LOGIN_CHECK = 'verification-onglet';
@@ -209,7 +211,7 @@ test.describe('Retour de ProConnect avec un code à usage unique', () => {
   });
 });
 
-test.describe('Déconnexion depuis Mon compte', () => {
+test.describe('Déconnexion depuis le menu du compte', () => {
   test.setTimeout(60000);
 
   test.beforeEach(async ({ httpMocker }) => {
@@ -219,19 +221,18 @@ test.describe('Déconnexion depuis Mon compte', () => {
   const getSession = async (page: Page) =>
     (await page.request.get('/api/auth/session')).json();
 
-  // A click before hydration would be lost: wait until React has attached its
-  // props (and so the click handler) to the sign-out button.
   const openAccountPage = async (page: Page) => {
     await page.goto('/mon-compte/notifications');
-    const signOutButton = page.getByRole('button', { name: 'Se déconnecter' });
-    await expect
-      .poll(() =>
-        signOutButton.evaluate((el) =>
-          Object.keys(el).some((key) => key.startsWith('__reactProps')),
-        ),
-      )
-      .toBe(true);
+    await openAccountMenu(page);
   };
+
+  const waitForProConnectLogout = (page: Page) =>
+    page.waitForURL(
+      (url) =>
+        url.host === 'proconnect.example' &&
+        url.pathname === '/logout' &&
+        url.searchParams.get('id_token_hint') === 'jeton-id',
+    );
 
   test('passe par ProConnect pour une session ProConnect', async ({
     page,
@@ -245,14 +246,120 @@ test.describe('Déconnexion depuis Mon compte', () => {
     await openAccountPage(page);
     await page.getByRole('button', { name: 'Se déconnecter' }).click();
 
-    await page.waitForURL(
-      (url) =>
-        url.host === 'proconnect.example' &&
-        url.pathname === '/logout' &&
-        url.searchParams.get('id_token_hint') === 'jeton-id',
-    );
+    await waitForProConnectLogout(page);
     expect(await getSession(page)).toEqual({});
   });
+
+  /**
+   * Input: a ProConnect session whose reads fail once the menu is open.
+   * Expected: the browser still goes to ProConnect. A local sign-out would
+   * leave the ProConnect session open for the next person on the computer.
+   */
+  test('passe par ProConnect même quand la lecture de session échoue', async ({
+    page,
+    auth,
+  }) => {
+    await page.route('https://proconnect.example/**', (route) =>
+      route.fulfill({ status: 200, body: 'ProConnect' }),
+    );
+    await auth.signIn({ authProvider: 'proconnect' });
+
+    await openAccountPage(page);
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({ status: 500, body: '{}' }),
+    );
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+
+    await waitForProConnectLogout(page);
+    expect(await getSession(page)).toEqual({});
+  });
+
+  /**
+   * Input: a ProConnect session on /edition, a page that sends the user to the
+   * login as soon as the session ends, and ProConnect answering after 1 s.
+   * Expected: the browser still goes to ProConnect, not to the login.
+   */
+  test("passe par ProConnect depuis la carte d'édition", async ({
+    page,
+    auth,
+    httpMocker,
+    browserName,
+  }) => {
+    test.skip(
+      browserName === 'firefox',
+      'Pas de support de WebGL2 sur Firefox headless',
+    );
+    httpMocker.get('/reports/stats/?from=site', emptyReportStats);
+    await page.route('https://proconnect.example/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.fulfill({ status: 200, body: 'ProConnect' });
+    });
+    await auth.signIn({ authProvider: 'proconnect' });
+
+    await page.goto('/edition');
+    await openAccountMenu(page);
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+
+    await waitForProConnectLogout(page);
+    expect(await getSession(page)).toEqual({});
+  });
+
+  /**
+   * Input: a save still running at the sign-out of a ProConnect session, refused
+   * with a 401 while the browser waits for `slowUrl`.
+   * Expected: the browser still goes to ProConnect, not to the login with the
+   * expired session message.
+   */
+  for (const { moment, slowUrl } of [
+    {
+      moment: "avant de connaître l'adresse de ProConnect",
+      slowUrl: '**/api/auth/proconnect-logout',
+    },
+    {
+      moment: 'avant la réponse de ProConnect',
+      slowUrl: 'https://proconnect.example/**',
+    },
+  ]) {
+    test(`passe par ProConnect quand un enregistrement est refusé ${moment}`, async ({
+      page,
+      auth,
+      browserName,
+    }) => {
+      test.skip(
+        browserName === 'firefox' && slowUrl.startsWith('https://proconnect'),
+        'Firefox annule les appels en cours au départ vers ProConnect',
+      );
+      const saveUrl = '**/api/rnb/notifications/preferences**';
+      await page.route('https://proconnect.example/**', (route) =>
+        route.fulfill({ status: 200, body: 'ProConnect' }),
+      );
+      await page.route(slowUrl, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await route.fallback();
+      });
+      await page.route(saveUrl, async (route) => {
+        await page.waitForRequest(slowUrl);
+        await route.fulfill({
+          status: 401,
+          json: { detail: 'Session refusée' },
+        });
+      });
+      await auth.signIn({ authProvider: 'proconnect' });
+
+      await page.goto('/mon-compte/notifications');
+      await page.waitForLoadState('networkidle');
+      const saveStarted = page.waitForRequest(saveUrl);
+      await page.getByText(/^Recevoir un email quand un de mes/).click();
+      await saveStarted;
+      const saveRefused = page.waitForResponse(saveUrl);
+      await openAccountMenu(page);
+      await page.getByRole('button', { name: 'Se déconnecter' }).click();
+
+      expect((await saveRefused).status()).toBe(401);
+      await waitForProConnectLogout(page);
+      expect(await getSession(page)).toEqual({});
+    });
+  }
 
   test('déconnecte localement une session identifiant / mot de passe', async ({
     page,

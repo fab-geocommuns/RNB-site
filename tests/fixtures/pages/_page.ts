@@ -16,9 +16,7 @@ export abstract class RNBPage {
     this.path = path;
 
     this.loginForm = page.getByTestId('login-form');
-    this.myAccountButton = page
-      .locator('a[data-testid="my-account-button"]')
-      .first();
+    this.myAccountButton = page.getByTestId('my-account-button').first();
   }
 
   async goto() {
